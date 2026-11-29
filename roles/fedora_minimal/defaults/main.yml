@@ -51,6 +51,9 @@ fedora_minimal_services_enabled:
 # Set to false to skip initialization, run separately later
 fedora_minimal_security_aide_init: true
 
+# Disable live writes only when the kernel is shared with a container host.
+fedora_minimal_security_apply_kernel_sysctl: true
+
 # ============================================================================
 # Internal Variables (not intended for direct override)
 # ============================================================================

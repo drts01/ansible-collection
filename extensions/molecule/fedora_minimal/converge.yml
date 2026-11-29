@@ -3,5 +3,9 @@
   hosts: all
   gather_facts: true
 
+  vars:
+    # Containers share the host kernel; persist policy without changing it live.
+    fedora_minimal_security_apply_kernel_sysctl: false
+
   roles:
     - role: drts.casc.fedora_minimal

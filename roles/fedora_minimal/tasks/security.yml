@@ -106,7 +106,8 @@
     name: kernel.core_pattern
     value: '|/bin/false'
     state: present
-    sysctl_set: true
+    sysctl_set: '{{ fedora_minimal_security_apply_kernel_sysctl | bool }}'
+    reload: '{{ fedora_minimal_security_apply_kernel_sysctl | bool }}'
   tags:
     - security
 

@@ -61,6 +61,11 @@ argument_specs:
           - chronyd
           - rsyslog
 
+      fedora_minimal_security_apply_kernel_sysctl:
+        description: Apply kernel settings live; false only persists configuration for a shared container kernel
+        type: bool
+        default: true
+
       fedora_minimal_security_aide_init:
         description: Initialize AIDE database on first run (may take 10+ minutes)
         type: bool

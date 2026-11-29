@@ -4,19 +4,6 @@
 # CIS Fedora Linux Benchmark controls
 
 # ============================================================================
-# AIDE File Integrity Monitoring
-# ============================================================================
-
-- name: CIS File Integrity Monitoring - Initialize AIDE database
-  ansible.builtin.command:
-    cmd: aideinit
-    creates: /var/lib/aide/aide.db.new
-  when: fedora_minimal_security_aide_init
-  tags:
-    - security
-    - skip_aide_init
-
-# ============================================================================
 # File and Directory Permissions
 # ============================================================================
 

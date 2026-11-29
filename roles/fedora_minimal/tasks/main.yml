@@ -24,3 +24,9 @@
   ansible.builtin.import_tasks: security.yml
   tags:
     - security
+
+- name: Initialize AIDE after system hardening
+  ansible.builtin.import_tasks: aide.yml
+  tags:
+    - security
+    - skip_aide_init

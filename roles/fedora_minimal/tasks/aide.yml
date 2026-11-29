@@ -1,0 +1,35 @@
+---
+# Apply pending configuration changes before recording the integrity baseline.
+- name: aide | Flush pending handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: aide | Check for an existing active database
+  ansible.builtin.stat:
+    path: /var/lib/aide/aide.db.gz
+  register: fedora_minimal__aide_database
+  when:
+    - fedora_minimal_security_aide_init | bool
+    - not ansible_check_mode
+
+- name: aide | Create the initial baseline only when absent
+  when:
+    - fedora_minimal_security_aide_init | bool
+    - not ansible_check_mode
+    - not fedora_minimal__aide_database.stat.exists
+  block:
+    # Fedora writes a candidate database; only a successful init may activate it.
+    - name: aide | Initialize the Fedora database
+      ansible.builtin.command:
+        cmd: aide --init
+        creates: /var/lib/aide/aide.db.gz
+      changed_when: true
+
+    - name: aide | Activate the initial database without replacing a baseline
+      ansible.builtin.command:
+        argv:
+          - mv
+          - --no-clobber
+          - /var/lib/aide/aide.db.new.gz
+          - /var/lib/aide/aide.db.gz
+        creates: /var/lib/aide/aide.db.gz
+      changed_when: true

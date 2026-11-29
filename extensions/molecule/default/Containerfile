@@ -1,0 +1,18 @@
+FROM registry.fedoraproject.org/fedora:43
+
+ENV container=podman
+
+RUN dnf --assumeyes --setopt=install_weak_deps=False install \
+        python3 python3-dnf sudo bash iproute systemd \
+    && dnf clean all \
+    && truncate -s 0 /etc/machine-id
+
+# Rootless containers lack CAP_SYS_TIME: exercise the service without changing
+# the host clock. Leave the package itself for the role to install.
+RUN mkdir -p /etc/systemd/system/chronyd.service.d \
+    && printf '%s\n' '[Unit]' 'ConditionCapability=' '[Service]' 'ExecStart=' \
+        'ExecStart=/usr/sbin/chronyd -n -x $OPTIONS' \
+        > /etc/systemd/system/chronyd.service.d/container.conf
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

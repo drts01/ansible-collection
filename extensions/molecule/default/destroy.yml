@@ -1,23 +1,11 @@
 ---
-# https://docs.ansible.com/projects/molecule/examples/podman/#destroy-playbook
 - name: Destroy container instances
   hosts: localhost
   gather_facts: false
   tasks:
-    - name: Get info for all containers
-      containers.podman.podman_container_info:
-        name: '{{ item }}'
-      loop: "{{ groups['molecule'] }}"
-      register: podman_infos
-
-    - name: Kill container if running
+    - name: Remove container instances whether running or stopped
       containers.podman.podman_container:
-        name: '{{ item.item }}'
-        state: stopped
-        timeout: 2
-      loop: '{{ podman_infos.results }}'
-      loop_control:
-        label: '{{ item.item }}'
-      when:
-        - item.containers | length > 0
-        - item.containers[0].State.Status == "running"
+        name: '{{ item }}'
+        state: absent
+        force_delete: true
+      loop: "{{ groups['molecule'] }}"

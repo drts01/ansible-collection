@@ -17,4 +17,3 @@
       when:
         - container_info.containers | length > 0
         - container_info.containers[0].State.Running
-      failed_when: false

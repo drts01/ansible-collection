@@ -18,7 +18,7 @@ ansible:
   playbooks:
     prepare: ${MOLECULE_SCENARIO_DIRECTORY}/../default/noop.yml
     create: ${MOLECULE_SCENARIO_DIRECTORY}/../default/create.yml
-    cleanup: ${MOLECULE_SCENARIO_DIRECTORY}/../default/noop.yml
+    cleanup: ${MOLECULE_SCENARIO_DIRECTORY}/../default/cleanup.yml
     destroy: ${MOLECULE_SCENARIO_DIRECTORY}/../default/destroy.yml
     converge: converge.yml
     verify: verify.yml
@@ -33,3 +33,5 @@ scenario:
     - idempotence
     - side_effect
     - verify
+    - cleanup
+    - destroy

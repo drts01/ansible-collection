@@ -20,7 +20,7 @@
 # File and Directory Permissions
 # ============================================================================
 
-- name: CIS 5.2.3 - Set SSH directory permissions
+- name: security | CIS 5.2.3 - Set SSH directory permissions
   ansible.builtin.file:
     path: /etc/ssh
     owner: root
@@ -29,16 +29,27 @@
   tags:
     - security
 
-- name: CIS 5.2.3 - Set SSH private key permissions
-  ansible.builtin.file:
-    path: /etc/ssh/ssh_host_*_key
-    owner: root
-    group: root
-    mode: '0600'
+- name: security | CIS 5.2.3 - Find SSH private host keys
+  ansible.builtin.find:
+    paths: /etc/ssh
+    patterns: ssh_host_*_key
+    file_type: file
+    recurse: false
+  register: fedora_minimal__ssh_host_keys
   tags:
     - security
 
-- name: CIS 6.1.2 - Set /etc/shadow permissions
+- name: security | CIS 5.2.3 - Set SSH private key permissions
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    owner: root
+    group: root
+    mode: '0600'
+  loop: '{{ fedora_minimal__ssh_host_keys.files }}'
+  tags:
+    - security
+
+- name: security | CIS 6.1.2 - Set /etc/shadow permissions
   ansible.builtin.file:
     path: /etc/shadow
     owner: root
@@ -47,7 +58,7 @@
   tags:
     - security
 
-- name: CIS 5.3.1 - Verify sudoers file permissions
+- name: security | CIS 5.3.1 - Verify sudoers file permissions
   ansible.builtin.file:
     path: /etc/sudoers
     owner: root
@@ -60,30 +71,30 @@
 # Sudo Configuration Hardening
 # ============================================================================
 
-- name: CIS 5.3.4 - Configure sudo with password requirement
+- name: security | CIS 5.3.4 - Configure sudo with password requirement
   ansible.builtin.lineinfile:
     path: /etc/sudoers
-    regexp: ^Defaults\\s+use_pty
+    regexp: ^Defaults\s+use_pty
     line: Defaults use_pty
     state: present
     validate: /usr/sbin/visudo -cf %s
   tags:
     - security
 
-- name: CIS 5.3.5 - Configure sudo to reset environment
+- name: security | CIS 5.3.5 - Configure sudo to reset environment
   ansible.builtin.lineinfile:
     path: /etc/sudoers
-    regexp: ^Defaults\\s+env_reset
+    regexp: ^Defaults\s+env_reset
     line: Defaults env_reset
     state: present
     validate: /usr/sbin/visudo -cf %s
   tags:
     - security
 
-- name: CIS 5.3.5 - Configure sudo timeout
+- name: security | CIS 5.3.5 - Configure sudo timeout
   ansible.builtin.lineinfile:
     path: /etc/sudoers
-    regexp: ^Defaults\\s+timestamp_timeout
+    regexp: ^Defaults\s+timestamp_timeout
     line: Defaults timestamp_timeout=15
     state: present
     validate: /usr/sbin/visudo -cf %s
@@ -94,7 +105,7 @@
 # Core Dump Restrictions
 # ============================================================================
 
-- name: CIS 4.1.13 - Restrict core dumps via limits
+- name: security | CIS 4.1.13 - Restrict core dumps via limits
   ansible.builtin.lineinfile:
     path: /etc/security/limits.conf
     regexp: ^\*\s+hard\s+core
@@ -103,7 +114,7 @@
   tags:
     - security
 
-- name: CIS 4.1.13 - Restrict core dumps via kernel sysctl
+- name: security | CIS 4.1.13 - Restrict core dumps via kernel sysctl
   ansible.posix.sysctl:
     name: kernel.core_pattern
     value: '|/bin/false'
@@ -116,7 +127,7 @@
 # Secure Umask
 # ============================================================================
 
-- name: CIS 5.4.4 - Set system-wide umask in /etc/profile
+- name: security | CIS 5.4.4 - Set system-wide umask in /etc/profile
   ansible.builtin.lineinfile:
     path: /etc/profile
     regexp: ^\s*umask\s+
@@ -125,7 +136,7 @@
   tags:
     - security
 
-- name: CIS 5.4.4 - Set umask in /etc/bashrc
+- name: security | CIS 5.4.4 - Set umask in /etc/bashrc
   ansible.builtin.lineinfile:
     path: /etc/bashrc
     regexp: ^\s*umask\s+

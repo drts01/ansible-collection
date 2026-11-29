@@ -53,11 +53,11 @@ uv sync --group dev --group lint --group build
 
 ## Quick Start
 
-Run all tests with coverage:
+Run unit tests with coverage without starting containers:
 
 ```bash
 # Using uv directly
-uv run pytest tests/ --cov
+uv run pytest tests/unit/
 
 # Using tox
 tox run -e coverage
@@ -66,7 +66,7 @@ tox run -e coverage
 uv run pytest tests/unit/ -v
 
 # Run only integration tests
-uv run pytest tests/integration/ -v
+uv run pytest tests/integration/ --no-cov -v
 ```
 
 ### Quick Reference: When to Use Each Command
@@ -75,19 +75,19 @@ uv run pytest tests/integration/ -v
 |---------|----------|-------------|
 | `tox run -e sanity` | Quick validation of code standards | Before committing changes |
 | `tox run -e lint` | Ansible-lint checks | After modifying playbooks/roles |
-| `tox run -e coverage` | Full test suite with coverage | Before pushing to remote |
+| `tox run -e coverage` | Source-checkout unit tests with coverage | Before pushing to remote |
 | `tox run -e molecule` | Integration tests with containers | After role/playbook changes |
 | `tox list` | See all available environments | When exploring test options |
 
 ## Running Tests with Coverage
 
-The collection is configured to automatically generate coverage reports in multiple formats:
+Run pytest from the repository root to generate reports at the configured paths. The pytest option `--cov=plugins` measures the actual plugin source tree without requiring collection installation; it overrides the import-namespace source in the coverage configuration. Do not add bare `--cov-report=html` or `--cov-report=xml` flags: use the configured paths.
 
 ### Local Testing
 
 ```bash
-# Run tests with coverage (generates HTML, XML, and terminal output)
-uv run pytest tests/ --cov
+# Run unit tests with configured HTML, XML, and terminal coverage reports
+uv run pytest tests/unit/
 
 # View HTML coverage report
 open tests/output/coverage/html/index.html  # macOS
@@ -115,7 +115,7 @@ tox list
 
 ### Coverage Environment
 
-Run tests with comprehensive coverage reporting:
+Run source-checkout unit tests with coverage reporting (no containers):
 
 ```bash
 tox run -e coverage
@@ -169,7 +169,7 @@ tox run -e molecule
 tox run -e molecule -- tests/integration/test_integration.py
 ```
 
-**Note**: The molecule environment runs `tests/integration/` which uses pytest-ansible's automatic discovery of Molecule scenarios in `extensions/molecule/`.
+**Note**: The molecule environment runs `tests/integration/` using pytest-ansible discovery in `extensions/molecule/`. Keep execution serial: scenarios share resources, so do not add pytest-xdist `-n` options. The runner normalizes `parent_directory` to the collection root before `.test()`. Molecule 25.12 detects the collection from cwd's `galaxy.yml`, discovers both `extensions/molecule/default/` and `extensions/molecule/fedora_minimal/`, and loads `extensions/molecule/config.yml` automatically. Running from `extensions/` loses collection detection and the shared config; no `MOLECULE_SCENARIO_DIRECTORY`, `MOLECULE_GLOB`, or explicit base-config override is needed from the collection root.
 
 ## Molecule Testing
 
@@ -178,46 +178,49 @@ Molecule scenarios are located in `extensions/molecule/` following the official 
 ### Available Scenarios
 
 - **fedora_minimal**: Tests the `fedora_minimal` role
-- **integration_hello_world**: Integration test example
-- **utils**: Utility testing scenario
+- **default**: Default integration scenario
+
+Use `extensions/molecule/default/` for shared lifecycle playbooks and the Fedora systemd fixture.
+Run scenarios serially. Container tests persist kernel policy without applying it to the shared host kernel.
+Validate live kernel enforcement and a fresh SSH/SFTP connection separately on a disposable Fedora VM.
 
 ### Running Molecule Tests
 
 ```bash
 # Via pytest (recommended) - uses pytest-ansible's auto-discovery
-uv run pytest tests/integration/ -v
+uv run pytest tests/integration/ --no-cov -v
 
 # Via tox
 tox run -e molecule
 
 # Run specific integration test
-uv run pytest tests/integration/test_integration.py -v
+uv run pytest tests/integration/test_integration.py --no-cov -v
 
-# Direct molecule command (from extensions/molecule/)
-cd extensions/molecule
+# Direct Molecule command from the collection root (auto-loads shared config)
 molecule test -s fedora_minimal
 ```
 
 ### Molecule Test Structure
 
 ```
-extensions/molecule/          # Molecule scenarios (official location)
-├── config.yml               # Shared molecule configuration
+extensions/molecule/
+├── config.yml               # Shared Molecule configuration
 ├── fedora_minimal/
-│   ├── converge.yml         # Playbook to test
+│   ├── converge.yml         # Apply the role
 │   ├── molecule.yml         # Scenario configuration
-│   └── verify.yml           # Verification tasks
-├── integration_hello_world/
-│   └── molecule.yml
-└── utils/
-    ├── playbooks/
-    └── vars/
-tests/integration/           # Integration tests using pytest-ansible
+│   └── verify.yml           # Check effective configuration
+└── default/
+    ├── Containerfile        # Boot systemd without installing role prerequisites
+    ├── inventory/hosts.yml  # Shared Podman instance
+    ├── create.yml           # Build, start, and poll readiness
+    ├── cleanup.yml          # Remove temporary test files
+    ├── destroy.yml          # Remove containers
+    ├── converge.yml
+    ├── verify.yml
+    └── molecule.yml
+tests/integration/
 ├── __init__.py
-├── test_integration.py      # Uses molecule_scenario fixture
-└── targets/                 # Additional integration targets
-    └── hello_world/
-        └── tasks/main.yml
+└── test_integration.py      # Run discovered scenarios from the collection root
 ```
 
 **How it works**: The `tests/integration/test_integration.py` file uses pytest-ansible's `molecule_scenario` fixture, which automatically discovers all scenarios in `extensions/molecule/` and runs them as parameterized tests.
@@ -254,40 +257,22 @@ Currently, no minimum coverage thresholds are enforced. This allows for incremen
 
 ### GitHub Actions Workflows
 
-The collection uses two main CI/CD workflows:
+Use `.github/workflows/tests.yml` as the authoritative CI entry point. Run checks on pushes to `trunk`, all pull requests, and manual dispatch:
 
-#### 1. Tests Workflow (`.github/workflows/tests.yml`)
+- Changelog validation on PRs only
+- Build/import, Ansible-lint, and sanity checks
+- Full source-checkout unit suite with coverage in the Python 3.14 `coverage` job; no redundant collection-unit workflows
+- Serial Podman integration tests through the reusable `.github/workflows/molecule.yml`
 
-Runs on pull requests:
-- Changelog validation
-- Build and import checks
-- Ansible-lint validation
-- Sanity tests
-- Unit tests
-- **Coverage reporting with PR comments**
+Use `uv sync --frozen --group dev` and `uv run --frozen pytest` in the coverage and Molecule jobs to consume the existing `uv.lock` without re-resolving or changing it.
 
-#### 2. Molecule Workflow (`.github/workflows/molecule.yml`)
+Run `molecule.yml` manually when only container integration testing is needed. Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.
 
-Runs on push and workflow dispatch:
-- Full Molecule scenario testing
-- Container-based testing with Podman
-- **Coverage reporting and test summaries**
-
-### Coverage in Pull Requests
-
-When you open a PR, GitHub Actions automatically:
-1. Runs all tests with coverage
-2. Posts a coverage comment on the PR
-3. Displays test results in the Actions UI
-4. Generates a coverage summary in the Actions tab
-5. Uploads coverage artifacts for download
+Require `all_green` for the aggregate status. Every dependency, including build/import, coverage, and Molecule, must succeed. Failed, cancelled, or skipped checks block the gate; only changelog validation may be skipped outside PRs. Test execution does not use `continue-on-error`.
 
 ### Viewing CI Coverage
 
-1. **PR Comments**: Coverage changes appear directly in PR comments
-2. **Actions Summary**: View coverage metrics in the workflow summary
-3. **Artifacts**: Download full HTML reports from workflow artifacts
-4. **Test Reporter**: Failed tests show detailed error information
+Download `unit-coverage-and-junit` from the Actions run for unit HTML/XML coverage and JUnit results. Download `molecule-junit-results` for integration results. Report uploads run even after test failure, but cannot turn a failed test job green. Coverage measures Python plugin execution, not role or container coverage. PR comments and third-party test-report publishing are not configured.
 
 ## Test Directory Structure
 
@@ -302,15 +287,21 @@ tests/
 │       └── results.xml     # JUnit test results
 ├── unit/                    # Unit tests
 │   ├── __init__.py
-│   ├── test_basic.py
-│   └── .keep
+│   ├── test_basic.py        # Actual sample filter output and mapping tests
+│   ├── test_molecule_runner.py # Collection cwd, shared config, serial execution
+│   ├── test_test_tooling.py # Coverage and tox configuration regressions
+│   ├── test_ci_workflows.py # CI routing and aggregate gate regressions
+│   ├── test_molecule_fixture.py
+│   ├── test_verifier.py
+│   ├── test_packages.py
+│   ├── test_permissions.py
+│   ├── test_aide.py
+│   ├── test_sysctl.py
+│   ├── test_ssh.py
+│   └── test_ssh_connection_info.py
 └── integration/             # Integration tests (Molecule via pytest-ansible)
     ├── __init__.py
-    ├── test_integration.py  # Uses molecule_scenario fixture
-    └── targets/             # Additional integration test targets
-        └── hello_world/
-            └── tasks/
-                └── main.yml
+    └── test_integration.py  # Uses molecule_scenario fixture
 ```
 
 The actual Molecule scenarios are located in `extensions/molecule/` following Ansible's official collection structure.
@@ -323,12 +314,6 @@ Create unit tests in `tests/unit/`:
 
 ```python
 # tests/unit/test_my_feature.py
-import pytest
-
-def test_example():
-    """Test example functionality."""
-    assert True
-
 def test_with_fixture(tmp_path):
     """Test using pytest fixture."""
     test_file = tmp_path / "test.txt"
@@ -338,10 +323,10 @@ def test_with_fixture(tmp_path):
 
 ### Integration Tests
 
-Create integration tests in `tests/integration/targets/`:
+Add role assertions to `extensions/molecule/fedora_minimal/verify.yml`:
 
 ```yaml
-# tests/integration/targets/my_test/tasks/main.yml
+# Tasks inside extensions/molecule/fedora_minimal/verify.yml
 ---
 - name: Test my feature
   ansible.builtin.debug:
@@ -360,6 +345,8 @@ Molecule scenarios are tested using pytest-ansible's `molecule_scenario` fixture
 
 ```python
 # tests/integration/test_integration.py
+from pathlib import Path
+
 from pytest_ansible.molecule import MoleculeScenario
 
 def test_integration(molecule_scenario: MoleculeScenario) -> None:
@@ -368,6 +355,7 @@ def test_integration(molecule_scenario: MoleculeScenario) -> None:
     Args:
         molecule_scenario: The molecule scenario object
     """
+    molecule_scenario.parent_directory = Path(__file__).resolve().parents[2]
     proc = molecule_scenario.test()
     assert proc.returncode == 0
 ```
@@ -391,7 +379,7 @@ The `molecule_scenario` fixture automatically discovers all scenarios in `extens
 **Solution**:
 ```bash
 # Ensure coverage is enabled
-uv run pytest tests/ --cov
+uv run pytest tests/unit/
 
 # Check that tests actually ran
 uv run pytest tests/ -v

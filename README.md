@@ -55,7 +55,7 @@ for more details.
 
 ## Testing
 
-This collection includes comprehensive test coverage using pytest, tox, and Molecule.
+Run source-checkout unit tests with pytest and coverage. Run Molecule integration tests separately with Podman.
 
 ### Quick Start
 
@@ -63,10 +63,13 @@ This collection includes comprehensive test coverage using pytest, tox, and Mole
 # Install dependencies
 uv sync --group dev
 
-# Run all tests with coverage
-uv run pytest tests/ --cov
+# Run unit tests with configured coverage reports (no containers)
+uv run pytest tests/unit/
 
-# Run tests via tox
+# Run shared Molecule scenarios serially (requires Podman)
+uv run pytest tests/integration/ --no-cov
+
+# Run unit coverage via tox
 tox run -e coverage
 
 # Run linting

@@ -1,35 +1,14 @@
 ---
-name: CI
-
-concurrency:
-  group: ${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+name: Molecule
 
 on: # yamllint disable-line rule:truthy
-  - push
-  - workflow_dispatch
+  workflow_call: {}
+  workflow_dispatch: {}
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
-  changelog:
-    uses: ansible/ansible-content-actions/.github/workflows/changelog.yaml@main
-    if: github.event_name == 'pull_request'
-  build-import:
-    uses: ansible/ansible-content-actions/.github/workflows/build_import.yaml@main
-  ansible-lint:
-    uses: ansible/ansible-content-actions/.github/workflows/ansible_lint.yaml@main
-  sanity:
-    uses: ansible/ansible-content-actions/.github/workflows/sanity.yaml@main
-  unit-galaxy:
-    uses: ansible/ansible-content-actions/.github/workflows/unit.yaml@main
-  unit-source:
-    uses: ansible-network/github_actions/.github/workflows/unit_source.yml@main
-    with:
-      collection_pre_install: >-
-        git+https://github.com/ansible-collections/ansible.utils.git
   molecule:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -48,58 +27,15 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --frozen --group dev
 
       - name: Install Podman
         uses: redhat-actions/podman-install@main
 
       - name: Run Molecule tests via pytest
-        run: uv run pytest tests/molecule/ -v
-        continue-on-error: true
+        run: uv run --frozen pytest tests/integration/ --no-cov
 
-      - name: Coverage comment
-        uses: py-cov-action/python-coverage-comment-action@v3
-        if: github.event_name == 'pull_request'
-        with:
-          GITHUB_TOKEN: ${{ github.token }}
-        continue-on-error: true
-
-      - name: Test Report
-        uses: dorny/test-reporter@v1
-        if: always()
-        with:
-          name: Molecule Test Results
-          path: tests/output/junit/results.xml
-          reporter: java-junit
-        continue-on-error: true
-
-      - name: Add coverage summary to Actions summary
-        if: always()
-        run: |
-          echo "## Molecule Test Coverage" >> $GITHUB_STEP_SUMMARY
-          if [ -f tests/output/coverage/coverage.xml ]; then
-            echo "Coverage reports generated successfully" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "No coverage data available" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload coverage HTML report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: molecule-coverage-html
-          path: tests/output/coverage/html/
-          retention-days: 30
-
-      - name: Upload coverage XML report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: molecule-coverage-xml
-          path: tests/output/coverage/coverage.xml
-          retention-days: 30
-
-      - name: Upload JUnit XML
+      - name: Upload Molecule test results
         uses: actions/upload-artifact@v4
         if: always()
         with:

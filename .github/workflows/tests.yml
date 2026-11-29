@@ -2,16 +2,14 @@
 name: CI
 
 concurrency:
-  group: ${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 on: # yamllint disable-line rule:truthy
-  pull_request:
-    branches: [main]
+  push:
+    branches: [trunk]
+  pull_request: {}
   workflow_dispatch: {}
-  # TO-DO: Below is an example cron scheduler. Uncomment and tweak it as per your requirement
-  # schedule:
-    # - cron: '0 0 * * *'
 
 permissions:
   contents: write
@@ -27,13 +25,8 @@ jobs:
     uses: ansible/ansible-content-actions/.github/workflows/ansible_lint.yaml@main
   sanity:
     uses: ansible/ansible-content-actions/.github/workflows/sanity.yaml@main
-  unit-galaxy:
-    uses: ansible/ansible-content-actions/.github/workflows/unit.yaml@main
-  unit-source:
-    uses: ansible-network/github_actions/.github/workflows/unit_source.yml@main
-    with:
-      collection_pre_install: >-
-        git+https://github.com/ansible-collections/ansible.utils.git
+  molecule:
+    uses: ./.github/workflows/molecule.yml
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -52,78 +45,46 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --frozen --group dev
 
-      - name: Run tests with coverage
-        run: uv run pytest tests/ --cov --cov-report=html --cov-report=xml --cov-report=term-missing
-        continue-on-error: true
+      - name: Run unit tests with coverage
+        run: uv run --frozen pytest tests/unit/
 
-      - name: Coverage comment
-        uses: py-cov-action/python-coverage-comment-action@v3
-        if: github.event_name == 'pull_request'
-        with:
-          GITHUB_TOKEN: ${{ github.token }}
-        continue-on-error: true
-
-      - name: Test Report
-        uses: dorny/test-reporter@v1
-        if: always()
-        with:
-          name: Test Results
-          path: tests/output/junit/results.xml
-          reporter: java-junit
-        continue-on-error: true
-
-      - name: Add coverage summary to Actions summary
-        if: always()
-        run: |
-          echo "## Coverage Report" >> $GITHUB_STEP_SUMMARY
-          if [ -f tests/output/coverage/coverage.xml ]; then
-            echo "Coverage reports generated successfully" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "No coverage data available" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Upload coverage HTML report
+      - name: Upload coverage and test reports
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coverage-html
-          path: tests/output/coverage/html/
+          name: unit-coverage-and-junit
+          path: |
+            tests/output/coverage/
+            tests/output/junit/results.xml
           retention-days: 30
 
-      - name: Upload coverage XML report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: coverage-xml
-          path: tests/output/coverage/coverage.xml
-          retention-days: 30
-
-      - name: Upload JUnit XML
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: junit-results
-          path: tests/output/junit/results.xml
-          retention-days: 30
   all_green:
     if: ${{ always() }}
     needs:
       - changelog
       - build-import
-      - sanity
-      - unit-galaxy
-      - unit-source
       - ansible-lint
+      - sanity
+      - coverage
+      - molecule
     runs-on: ubuntu-latest
     steps:
-      - run: >-
-          python -c "assert 'failure' not in
-          set([
-          '${{ needs.changelog.result }}',
-          '${{ needs.sanity.result }}',
-          '${{ needs.unit-galaxy.result }}'
-          '${{ needs.ansible-lint.result }}'
-          '${{ needs.unit-source.result }}'
-          ])"
+      - name: Require successful checks
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          results = json.loads(os.environ["NEEDS_JSON"])
+          for name in ("build-import", "ansible-lint", "sanity", "coverage", "molecule"):
+              assert results[name]["result"] == "success", f"{name}: {results[name]['result']}"
+          changelog = results["changelog"]["result"]
+          assert changelog == "success" or (
+              os.environ["EVENT_NAME"] != "pull_request" and changelog == "skipped"
+          ), f"changelog: {changelog}"
+          PY

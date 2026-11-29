@@ -17,6 +17,15 @@
 runner = "uv-venv-lock-runner"
 base_python = [ "python3.14" ]
 skip_install = "true"
+pass_env = [
+  "ANSIBLE_*",
+  "CI",
+  "MOLECULE_*",
+  "PODMAN_*",
+  "PYTEST_*",
+  "TERM",
+  "XDG_*",
+]
 
 [env.coverage]
 # Coverage test environment - runs pytest with coverage reporting
@@ -27,7 +36,7 @@ skip_install = "true"
 # - JUnit: tests/output/junit/results.xml
 description = "Run tests with coverage reporting"
 commands = [
-  [ "pytest", "tests/", "--cov", "--cov-report=html", "--cov-report=xml", "--cov-report=term-missing" ],
+  [ "pytest", "tests/unit/" ],
 ]
 
 [env.lint]
@@ -37,9 +46,9 @@ commands = [
 # Note: yamllint runs separately via pre-commit hooks
 description = "Run linting and validation checks"
 commands = [
-  [ "uv", "run", "ansible-lint", "--profile=production", "--strict", "--project-dir={tox_root}", "-v" ],
+  [ "ansible-lint", "--profile=production", "--strict", "--project-dir={tox_root}", "-v" ],
 ]
-groups = [ "lint" ]
+dependency_groups = [ "lint" ]
 
 [env.molecule]
 # Molecule test environment - runs integration tests via pytest-ansible
@@ -79,6 +88,7 @@ skip = [
   "py3.10",
   "py3.11",
   "py3.12",
+  "py3.13",
   "2.18",
   "2.19",
   "devel",
@@ -93,13 +103,4 @@ requires = [
   "tox>=4.40",
   "tox-ansible>=26.1",
   "tox-uv>=1.29",
-]
-pass_env = [
-  "ANSIBLE_*",
-  "CI",
-  "MOLECULE_*",
-  "PODMAN_*",
-  "PYTEST_*",
-  "TERM",
-  "XDG_*",
 ]

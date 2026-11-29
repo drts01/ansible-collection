@@ -1,0 +1,37 @@
+min_version = "2026.11.11"
+
+[settings]
+auto_install        = false
+http_timeout        = "10s"
+lockfile            = true
+lockfile_platforms  = [ "linux-x64", "linux-arm64", "macos-arm64" ]
+minimum_release_age = "3d"
+
+[tool_alias]
+ryl   = "aqua:owenlamont/ryl"
+shuck = "aqua:ewhauser/shuck"
+
+[tools]
+uv          = "0.13.9"
+prek        = "0.5.11"
+ruff        = "0.17.6"
+jactionlint = "2.6.0"
+tombi       = "1.11.3"
+typos       = "1.52.2"
+rumdl       = "0.3.5"
+ryl         = { version = "0.30.0", os = [ "linux", "macos/arm64" ] }
+shellcheck  = "v0.11.0"
+shuck       = { version = "0.2.11", os = [ "linux", "macos/arm64" ] }
+zizmor      = "1.33.1"
+
+[tasks."setup:dev"]
+description = "Install contributor test dependencies and Git hooks"
+run         = [ "uv sync --group test --frozen", "prek install" ]
+
+[tasks.lint]
+description = "Run active hooks on all tracked files"
+run         = "prek run --all-files"
+
+[tasks."lint:ansible"]
+description = "Lint Ansible content without fixes (pass --fix to apply changes)"
+run         = "uv run --group lint --frozen ansible-lint"

@@ -16,33 +16,20 @@
       ansible.builtin.package_facts:
         manager: auto
 
-    - name: Check vim-enhanced package
+    - name: Check required packages
       ansible.builtin.assert:
         that:
-          - '''vim-enhanced'' in ansible_facts.packages'
-        fail_msg: vim-enhanced package not installed
-        success_msg: vim-enhanced package verified installed
-
-    - name: Check git package
-      ansible.builtin.assert:
-        that:
-          - '''git'' in ansible_facts.packages'
-        fail_msg: git package not installed
-        success_msg: git package verified installed
-
-    - name: Check curl package
-      ansible.builtin.assert:
-        that:
-          - '''curl'' in ansible_facts.packages'
-        fail_msg: curl package not installed
-        success_msg: curl package verified installed
-
-    - name: Check aide package
-      ansible.builtin.assert:
-        that:
-          - '''aide'' in ansible_facts.packages'
-        fail_msg: aide package not installed
-        success_msg: aide package verified installed
+          - item in ansible_facts['packages']
+        fail_msg: '{{ item }} package not installed'
+      loop:
+        - vim-enhanced
+        - git
+        - curl
+        - aide
+        - openssh-server
+        - chrony
+        - rsyslog
+        - sudo
 
     # ========================================================================
     # System Services Verification
@@ -55,7 +42,7 @@
       ansible.builtin.assert:
         that:
           - ansible_facts.services['chronyd.service']['state'] == 'running'
-          - ansible_facts.services['chronyd.service']['enabled']
+          - ansible_facts.services['chronyd.service']['status'] == 'enabled'
         fail_msg: chronyd service is not running or not enabled
         success_msg: chronyd service verified running and enabled
 
@@ -63,7 +50,7 @@
       ansible.builtin.assert:
         that:
           - ansible_facts.services['rsyslog.service']['state'] == 'running'
-          - ansible_facts.services['rsyslog.service']['enabled']
+          - ansible_facts.services['rsyslog.service']['status'] == 'enabled'
         fail_msg: rsyslog service is not running or not enabled
         success_msg: rsyslog service verified running and enabled
 
@@ -84,33 +71,45 @@
         fail_msg: sshd_config doesn't exist or has wrong permissions
         success_msg: sshd_config exists with correct permissions (0600)
 
-    - name: Verify SSH root login disabled
+    # Ask sshd to resolve includes and defaults rather than grepping source text.
+    - name: Read effective SSH configuration
       ansible.builtin.command:
-        cmd: grep "^PermitRootLogin no" /etc/ssh/sshd_config
+        cmd: /usr/sbin/sshd -T
       changed_when: false
-      failed_when: false
-      register: ssh_root_login_check
+      register: sshd_effective_config
 
-    - name: Check SSH root login is disabled
+    - name: Check effective SSH authentication restrictions
       ansible.builtin.assert:
         that:
-          - ssh_root_login_check.rc == 0
-        fail_msg: SSH root login is not disabled
-        success_msg: SSH root login verified disabled
+          - "'permitrootlogin no' in sshd_effective_config.stdout_lines"
+          - "'passwordauthentication no' in sshd_effective_config.stdout_lines"
+        fail_msg: Effective SSH authentication configuration is not hardened
 
-    - name: Verify SSH password authentication disabled
-      ansible.builtin.command:
-        cmd: grep "^PasswordAuthentication no" /etc/ssh/sshd_config
-      changed_when: false
-      failed_when: false
-      register: ssh_password_auth_check
+    - name: Read configured SFTP command
+      ansible.builtin.set_fact:
+        sshd_sftp_commands: >-
+          {{ sshd_effective_config.stdout | regex_findall('(?m)^subsystem sftp (\S+)') }}
 
-    - name: Check SSH password authentication is disabled
+    - name: Check SFTP subsystem is configured
       ansible.builtin.assert:
         that:
-          - ssh_password_auth_check.rc == 0
-        fail_msg: SSH password authentication is not disabled
-        success_msg: SSH password authentication verified disabled
+          - sshd_sftp_commands | length == 1
+        fail_msg: Expected one effective SFTP subsystem command
+
+    - name: Inspect configured external SFTP executable
+      ansible.builtin.stat:
+        path: '{{ sshd_sftp_commands[0] }}'
+      register: sshd_sftp_stat
+      when: sshd_sftp_commands[0] != 'internal-sftp'
+
+    - name: Check configured external SFTP executable exists
+      ansible.builtin.assert:
+        that:
+          - sshd_sftp_stat.stat.exists
+          - sshd_sftp_stat.stat.isreg
+          - sshd_sftp_stat.stat.executable
+        fail_msg: 'Configured SFTP executable is missing or not executable: {{ sshd_sftp_commands[0] }}'
+      when: sshd_sftp_commands[0] != 'internal-sftp'
 
     # ========================================================================
     # File Permissions Verification
@@ -158,7 +157,7 @@
 
     - name: Verify AIDE database exists
       ansible.builtin.stat:
-        path: /var/lib/aide/aide.db
+        path: /var/lib/aide/aide.db.gz
       register: aide_db_stat
 
     - name: Check AIDE database was initialized
@@ -174,7 +173,11 @@
 
     - name: Verify umask configuration in /etc/profile
       ansible.builtin.command:
-        cmd: grep "umask 0027" /etc/profile
+        argv:
+          - grep
+          - -E
+          - ^[[:space:]]*umask[[:space:]]+0027([[:space:]]+#.*|[[:space:]]*)$
+          - /etc/profile
       changed_when: false
       failed_when: false
       register: umask_profile_check
@@ -186,9 +189,27 @@
         fail_msg: umask not configured in /etc/profile
         success_msg: umask verified in /etc/profile
 
+    # Persisted policy only: live kernel enforcement is not tested in containers.
+    - name: Read persisted kernel sysctl configuration
+      ansible.builtin.slurp:
+        src: /etc/sysctl.conf
+      register: kernel_sysctl_config
+
+    - name: Check persisted kernel core pattern
+      ansible.builtin.assert:
+        that:
+          - >-
+            (kernel_sysctl_config.content | b64decode |
+            regex_search('(?m)^[ \t]*kernel\.core_pattern[ \t]*=[ \t]*\|/bin/false[ \t]*(?:#.*)?$')) is not none
+        fail_msg: Persisted kernel.core_pattern must disable core dumps
+
     - name: Verify core dump restrictions
       ansible.builtin.command:
-        cmd: grep "hard core 0" /etc/security/limits.conf
+        argv:
+          - grep
+          - -E
+          - ^[[:space:]]*\*[[:space:]]+hard[[:space:]]+core[[:space:]]+0[[:space:]]*($|#)
+          - /etc/security/limits.conf
       changed_when: false
       failed_when: false
       register: core_dump_check

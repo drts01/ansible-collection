@@ -14,21 +14,21 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-  "ansible-core~=2.20",
+  "ansible-core~=2.22",
 ]
 
 [dependency-groups]
 dev = [
-  "molecule-plugins[podman]>=25.8",
-  "pytest-ansible>=26.1",
+  "molecule-plugins[podman]~=26.11.0",
+  "pytest-ansible~=26.11.0",
   "pytest-cov~=7.0",
 ]
 build = [
-  "tox-ansible>=26.1",
-  "tox-uv-bare~=1.32",
+  "tox-ansible~=26.11.1",
+  "tox-uv-bare~=1.37",
 ]
 lint = [
-  "ansible-lint>=26.1",
+  "ansible-lint~=26.11.1",
 ]
 
 [tool.uv]

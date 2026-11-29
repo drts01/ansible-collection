@@ -27,8 +27,11 @@ fedora_minimal_ssh_permit_root_login: false
 # Disable password authentication (CIS 5.2.4)
 fedora_minimal_ssh_password_authentication: false
 
-# SSH protocol version to use (CIS 5.2.6)
+# Retained for compatibility; current OpenSSH supports protocol 2 only.
 fedora_minimal_ssh_protocol: 2
+
+# Empty means no role-imposed group restriction. Existing vendor restrictions still apply.
+fedora_minimal_ssh_allowed_groups: []
 
 # ============================================================================
 # System Services (fedora-system-services capability)

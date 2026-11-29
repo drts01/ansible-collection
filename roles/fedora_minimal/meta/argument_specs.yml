@@ -38,6 +38,12 @@ argument_specs:
         required: false
         default: false
 
+      fedora_minimal_ssh_allowed_groups:
+        description: SSH groups to permit; an empty list adds no group restriction
+        type: list
+        elements: str
+        default: []
+
       fedora_minimal_ssh_protocol:
         description: SSH protocol version to enforce (CIS 5.2.6)
         type: int

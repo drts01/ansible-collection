@@ -1,9 +1,67 @@
 ---
-# Fedora Minimal Role - SSH Hardening Tasks
-# Implements fedora-ssh-hardening capability
-# CIS Fedora Linux Benchmark controls: 5.2.1 - 5.2.20
+- name: ssh | Validate the requested port and group names
+  ansible.builtin.assert:
+    that:
+      - fedora_minimal_ssh_port | int >= 1
+      - fedora_minimal_ssh_port | int <= 65535
+      - >-
+        fedora_minimal_ssh_allowed_groups | reject('match', '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') | list | length == 0
+    fail_msg: Supply a valid SSH port and literal group names without whitespace or patterns.
 
-- name: CIS 5.2.1-5.2.20 Configure SSH daemon for secure baseline
+- name: ssh | Inspect and guard the remote login
+  when: (ansible_connection | default('ssh')) in ['ssh', 'paramiko', 'ansible.builtin.ssh', 'ansible.builtin.paramiko']
+  vars:
+    ansible_become: false
+  block:
+    - name: ssh | Inspect effective connection authentication
+      drts.casc.ssh_connection_info: {}
+      register: fedora_minimal__ssh_connection
+    - name: ssh | Read the unprivileged connection identity
+      ansible.builtin.command: id -un
+      become: false
+      check_mode: false
+      changed_when: false
+      register: fedora_minimal__ssh_login
+
+    - name: ssh | Read connection account groups
+      ansible.builtin.command: id -Gn
+      become: false
+      check_mode: false
+      changed_when: false
+      register: fedora_minimal__ssh_groups
+
+    - name: ssh | Guard the current remote connection
+      ansible.builtin.assert:
+        that:
+          - fedora_minimal__ssh_login.stdout != 'root' or fedora_minimal_ssh_permit_root_login | bool
+          - >-
+            fedora_minimal_ssh_password_authentication | bool or
+            not fedora_minimal__ssh_connection.password_supplied
+          - fedora_minimal_ssh_port | int == ansible_port | default(22) | int
+          - >-
+            fedora_minimal_ssh_allowed_groups | length == 0 or
+            fedora_minimal__ssh_groups.stdout.split() | intersect(fedora_minimal_ssh_allowed_groups) | length > 0
+        fail_msg: >-
+          Refusing a detectable SSH lockout. Connect as a permitted non-root key-authenticated account,
+          or explicitly allow the current authentication method. Stage port/firewall/SELinux changes
+          separately and reconnect on the requested port before applying this role.
+
+# Fresh local/container installs have no host keys until sshd starts for the first time.
+- name: ssh | Generate missing host keys
+  ansible.builtin.command: ssh-keygen -A
+  register: fedora_minimal__ssh_keygen
+  changed_when: fedora_minimal__ssh_keygen.stdout | length > 0
+
+# AllowGroups accumulates globally and may be replaced inside Match blocks.
+- name: ssh | Reject included group policies in every connection context
+  ansible.builtin.script:
+    cmd: check_ssh_includes.py
+    executable: /usr/bin/python3
+  changed_when: false
+  check_mode: false
+  when: fedora_minimal_ssh_allowed_groups | length > 0
+
+- name: ssh | Configure and validate the Fedora daemon
   ansible.builtin.template:
     src: sshd_config.j2
     dest: /etc/ssh/sshd_config
@@ -12,6 +70,10 @@
     mode: '0600'
     backup: true
     validate: /usr/sbin/sshd -t -f %s
+  register: fedora_minimal__ssh_config
   notify: restart sshd
-  tags:
-    - ssh
+
+- name: ssh | Report the actual configuration backup
+  ansible.builtin.debug:
+    msg: Restore SSH configuration from {{ fedora_minimal__ssh_config.backup_file }} if recovery is required.
+  when: fedora_minimal__ssh_config.backup_file is defined

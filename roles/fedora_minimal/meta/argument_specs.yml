@@ -10,7 +10,7 @@ argument_specs:
 
     options:
       fedora_minimal_packages_install:
-        description: List of system packages to install
+        description: Additional packages; openssh-server, chrony, rsyslog, sudo and aide are always installed
         type: list
         elements: str
         required: false

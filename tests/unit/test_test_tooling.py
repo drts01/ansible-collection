@@ -1,6 +1,8 @@
 """Regressions for source-checkout coverage and tox configuration."""
 
 import importlib.util
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -62,3 +64,28 @@ def test_runtime_metadata_is_reported():
     properties = {}
     plugin.record_runtime.__wrapped__(lambda name, value: properties.update({name: value}))
     assert properties == versions
+
+
+def test_locked_install_rejects_stale_project_without_rewriting_lock(tmp_path):
+    """Exercise uv's real lock-consistency check using a dependency-free local project."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is required for the lock-consistency integration check")
+    project = tmp_path / "pyproject.toml"
+    project.write_text('[project]\nname = "lock-contract"\nversion = "1.0.0"\nrequires-python = ">=3.14"\n')
+    command = [uv, "lock", "--offline", "--python", sys.executable]
+    subprocess.run(command, cwd=tmp_path, check=True, capture_output=True, timeout=30)  # noqa: S603
+    lock = tmp_path / "uv.lock"
+    original = lock.read_bytes()
+    project.write_text(project.read_text().replace('"1.0.0"', '"2.0.0"'))
+    result = subprocess.run(  # noqa: S603
+        [uv, "sync", "--locked", "--offline", "--python", sys.executable],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert "lockfile" in result.stderr.lower()
+    assert lock.read_bytes() == original

@@ -2,8 +2,12 @@
 
 import json
 import os
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -59,7 +63,103 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
     assert "python-version: '3.14'" in workflow
     assert "unit-galaxy" not in workflow and "unit-source" not in workflow
     for text in (workflow, molecule):
-        assert "uv sync --frozen --group dev" in text
+        assert "uv sync --locked --group dev" in text
+        assert "uv sync --frozen" not in text
         assert "continue-on-error" not in text
         assert "--cov-report=" not in text
         assert "tests/molecule/" not in text
+
+
+@pytest.mark.parametrize(("filename", "job_name"), [("tests.yml", "coverage"), ("molecule.yml", "molecule")])
+def test_test_jobs_validate_lock_before_frozen_execution(filename, job_name) -> None:
+    """Reject stale locks before running tests without re-resolution."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
+    commands = [step["run"] for step in workflow["jobs"][job_name]["steps"] if "run" in step]
+    sync_index = commands.index("uv sync --locked --group dev")
+    pytest_index = next(index for index, command in enumerate(commands) if "uv run --frozen pytest" in command)
+    assert sync_index < pytest_index
+    assert all("uv sync --frozen" not in command for command in commands)
+
+
+@pytest.mark.parametrize("filename", ["tests.yml", "molecule.yml", "ci.yaml"])
+def test_concurrency_cancels_only_superseded_pull_requests(filename) -> None:
+    """Give non-PR runs independent groups, including successive default-branch pushes."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
+    concurrency = workflow["concurrency"]
+    prefix = "molecule-" if filename == "molecule.yml" else ""
+    assert concurrency["group"] == (
+        prefix + "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}"
+    )
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+@pytest.mark.parametrize("filename", ["tests.yml", "molecule.yml", "ci.yaml"])
+def test_owned_jobs_have_timeouts_and_unpersisted_checkout(filename) -> None:
+    """Bound owned jobs without trying to configure upstream reusable job internals."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
+    for job in workflow["jobs"].values():
+        if "uses" in job:
+            continue
+        assert 0 < job["timeout-minutes"] <= 30
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+
+
+def test_validation_permissions_match_upstream_contract() -> None:
+    """Keep default access read-only and constrain every reusable caller explicitly."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    assert workflow["permissions"] == {"contents": "read"}
+    expected = {
+        "changelog": {"contents": "read"},
+        "build-import": {"contents": "read"},
+        "ansible-lint": {"contents": "read"},
+        "sanity": {"contents": "read"},
+        "molecule": {"contents": "read"},
+        "coverage": {"contents": "read"},
+        "all_green": {},
+    }
+    assert {name: job.get("permissions") for name, job in workflow["jobs"].items()} == expected
+
+
+def test_artifact_only_jobs_have_read_only_permissions() -> None:
+    """Do not inherit content or PR write access from reusable-workflow callers."""
+    tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    molecule = yaml.safe_load((ROOT / ".github/workflows/molecule.yml").read_text())
+    assert tests["jobs"]["coverage"]["permissions"] == {"contents": "read"}
+    assert tests["jobs"]["molecule"]["permissions"] == {"contents": "read"}
+    assert tests["jobs"]["all_green"]["permissions"] == {}
+    assert molecule["permissions"] == {"contents": "read"}
+
+
+@pytest.mark.parametrize("exit_code", [0, 7])
+def test_molecule_retains_transcript_without_junit(tmp_path, monkeypatch, exit_code) -> None:
+    """Retain both output streams and pytest status even when no JUnit is generated."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/molecule.yml").read_text())
+    steps = workflow["jobs"]["molecule"]["steps"]
+    execution = next(step for step in steps if "uv run --frozen pytest" in step.get("run", ""))
+    assert execution["shell"] == "bash"
+    assert "-vv" in execution["run"]
+    assert "--capture=tee-sys" in execution["run"]
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!/bin/sh\nprintf 'pytest session header\\n'\nprintf 'phase failure\\n' >&2\nexit {exit_code}\n")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    result = subprocess.run(  # noqa: S603 - Execute only the checked-in workflow with a local uv stub.
+        ["/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", execution["run"]],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == exit_code, result.stderr
+    transcript = tmp_path / "tests/output/molecule/pytest.log"
+    assert transcript.read_text() == "pytest session header\nphase failure\n"
+    assert not (tmp_path / "tests/output/junit/results.xml").exists()
+    upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
+    assert steps.index(upload) > steps.index(execution)
+    assert upload["if"] == "always()"
+    assert set(upload["with"]["path"].splitlines()) == {
+        "tests/output/junit/results.xml",
+        "tests/output/molecule/",
+    }

@@ -5,6 +5,10 @@ on: # yamllint disable-line rule:truthy
   workflow_call: {}
   workflow_dispatch: {}
 
+concurrency:
+  group: molecule-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -14,6 +18,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -27,18 +33,25 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Install dependencies
-        run: uv sync --frozen --group dev
+        run: uv sync --locked --group dev
 
       - name: Install Podman
         uses: redhat-actions/podman-install@main
 
       - name: Run Molecule tests via pytest
-        run: uv run --frozen pytest tests/integration/ --no-cov
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p tests/output/molecule
+          uv run --frozen pytest tests/integration/ --no-cov -vv --capture=tee-sys 2>&1 \
+            | tee tests/output/molecule/pytest.log
 
       - name: Upload Molecule test results
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: molecule-junit-results
-          path: tests/output/junit/results.xml
+          path: |
+            tests/output/junit/results.xml
+            tests/output/molecule/
           retention-days: 30

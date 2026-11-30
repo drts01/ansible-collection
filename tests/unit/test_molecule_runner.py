@@ -11,37 +11,12 @@ import tomllib
 from contextlib import chdir, suppress
 from itertools import product
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import pytest
-from pytest_ansible.molecule import MoleculeScenario
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_molecule_runs_from_collection_root() -> None:
-    """Pass collection-root cwd regardless of pytest-ansible's discovered parent."""
-    spec = importlib.util.spec_from_file_location("integration_runner", ROOT / "tests/integration/test_integration.py")
-    module = importlib.util.module_from_spec(spec)
-    molecule = ModuleType("pytest_ansible.molecule")
-    molecule.MoleculeScenario = object
-    with patch.dict(sys.modules, {"pytest_ansible.molecule": molecule}):
-        spec.loader.exec_module(module)
-    for name in ("default", "fedora_minimal"):
-        for parent in (ROOT, ROOT / "extensions", ROOT / "extensions/molecule"):
-            scenario = SimpleNamespace(name=name, parent_directory=parent)
-
-            def run_scenario(scenario=scenario):
-                assert scenario.parent_directory == ROOT
-                assert (scenario.parent_directory / "galaxy.yml").is_file()
-                assert (scenario.parent_directory / "extensions/molecule" / scenario.name / "molecule.yml").is_file()
-                return SimpleNamespace(returncode=0)
-
-            scenario.test = run_scenario
-            module.test_integration(
-                scenario, SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=0)))
-            )
 
 
 def test_shared_scenarios_run_serially() -> None:
@@ -100,7 +75,7 @@ def test_molecule_loads_shared_config_for_both_scenarios() -> None:
 
 def load_runner():
     """Load the real runner without collecting it as an integration test."""
-    spec = importlib.util.spec_from_file_location("integration_runner", ROOT / "tests/integration/test_integration.py")
+    spec = importlib.util.spec_from_file_location("integration_runner", ROOT / "tests/run_molecule.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -110,32 +85,24 @@ def load_runner():
     ("primary", "cleanup", "destroy"),
     list(product((0, 7, "error"), (0, 7, "error", "timeout"), (0, 7, "error", "timeout"))),
 )
-def test_failure_fallback_preserves_primary(primary, cleanup, destroy, monkeypatch):  # noqa: PLR0915
-    """Attempt destroy after every cleanup outcome without replacing the primary error."""
+def test_failure_fallback_preserves_primary(primary, cleanup, destroy, monkeypatch, capsys):
+    """Attempt destroy after every cleanup outcome without replacing the primary status."""
     runner = load_runner()
-    scenario = MoleculeScenario("fedora_minimal", ROOT / "extensions", "selected")
     calls = []
-    primary_error = OSError("primary launch failure")
     processes = []
     kill_group = Mock()
 
-    def run(*args, **kwargs):
-        command = kwargs.get("args", args[0] if args else None)
-        action = command[3]
-        calls.append(action)
-        assert command[:3] == [sys.executable, "-m", "molecule"]
-        assert command[4:] == ["-s", "fedora_minimal"]
-        assert kwargs["cwd"] == ROOT
-        assert kwargs["check"] is False
-        assert kwargs["shell"] is False
-        assert kwargs["capture_output"] is False
-        assert action == "test"
+    def run(command, **kwargs):
+        calls.append("test")
+        assert command == [sys.executable, "-m", "molecule", "test", "--workers", "1", "-s", "fedora_minimal"]
+        assert kwargs == {"cwd": ROOT, "check": False, "shell": False}
         if primary == "error":
-            raise primary_error
+            message = "primary launch failure"
+            raise OSError(message)
         return subprocess.CompletedProcess(command, primary)
 
-    def popen(*args, **kwargs):
-        command = kwargs.get("args", args[0] if args else None)
+    def popen(**kwargs):
+        command = kwargs["args"]
         action = command[3]
         calls.append(action)
         assert command == [sys.executable, "-m", "molecule", action, "-s", "fedora_minimal"]
@@ -154,23 +121,17 @@ def test_failure_fallback_preserves_primary(primary, cleanup, destroy, monkeypat
     monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(os, "killpg", kill_group)
     monkeypatch.delenv("MOLECULE_OPTS", raising=False)
+    monkeypatch.delenv("MOLECULE_GLOB", raising=False)
     monkeypatch.setattr(subprocess, "run", run)
-    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=0)))
+    assert runner.main(["-s", "fedora_minimal"]) == (1 if primary == "error" else primary)
     if primary == 0:
-        runner.test_integration(scenario, request)
         assert calls == ["test"]
     else:
-        with pytest.raises((AssertionError, OSError)) as exc:
-            runner.test_integration(scenario, request)
         assert calls == ["test", "cleanup", "destroy"]
         assert kill_group.call_args_list == [call(process.pid, signal.SIGKILL) for process in processes]
         for process in processes:
             assert process.wait.call_args_list == [call(timeout=120), call()]
-        if primary == "error":
-            assert exc.value is primary_error
-        else:
-            assert "7" in str(exc.value)
-        notes = " ".join(getattr(exc.value, "__notes__", []))
+        notes = capsys.readouterr().err
         for action, outcome in (("cleanup", cleanup), ("destroy", destroy)):
             if outcome != 0:
                 assert action in notes
@@ -181,50 +142,46 @@ def test_failure_fallback_preserves_primary(primary, cleanup, destroy, monkeypat
 @pytest.mark.parametrize(
     "options",
     [
-        "--all --workers 2",
-        "--all",
-        "--scenario-name default",
-        "--scenario-name=default",
-        "-s default",
-        "-sdefault",
-        "--workers 2",
         "--workers=2",
+        "--workers 2",
         "--parallel",
         "--no-parallel",
         "--shared-state",
         "--destroy never",
         "--",
-        "--report --all",
-        "'unterminated",
+        "-s missing",
     ],
 )
-def test_reject_unsafe_molecule_options(options, monkeypatch):
-    """Reject isolation and lifecycle overrides before invoking any Molecule command."""
+def test_reject_unsafe_options(options):
+    """Reject unknown scenarios and lifecycle/concurrency overrides before any action."""
     runner = load_runner()
-    scenario = MoleculeScenario("default", ROOT, "selected")
-    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=0)))
-    monkeypatch.setenv("MOLECULE_OPTS", options)
-    with (
-        patch.object(scenario, "test", return_value=SimpleNamespace(returncode=0)) as run,
-        patch.object(subprocess, "Popen") as popen,
-        pytest.raises(pytest.UsageError, match="MOLECULE_OPTS"),
-    ):
-        runner.test_integration(scenario, request)
+    with patch.object(subprocess, "run") as run, pytest.raises(SystemExit) as error:
+        runner.main(options.split())
+    assert error.value.code == 2
     run.assert_not_called()
-    popen.assert_not_called()
 
 
-@pytest.mark.parametrize("options", ["", "   ", "--report", "--no-report --command-borders", "'--no-command-borders'"])
-def test_allow_output_only_molecule_options(options, monkeypatch):
-    """Keep empty defaults and shlex-quoted output-only controls compatible."""
-    runner = load_runner()
-    scenario = MoleculeScenario("default", ROOT, "selected")
-    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=0)))
-    monkeypatch.setenv("MOLECULE_OPTS", options)
-    with patch.object(scenario, "test", return_value=SimpleNamespace(returncode=0)) as run:
-        runner.test_integration(scenario, request)
-    run.assert_called_once_with()
-    assert os.environ["MOLECULE_OPTS"] == options
+@pytest.mark.parametrize(
+    ("variable", "value"), [("MOLECULE_OPTS", "override"), ("MOLECULE_GLOB", "override"), ("MOLECULE_GLOB", "")]
+)
+def test_reject_environment_overrides(variable, value, monkeypatch):
+    """Do not silently ignore legacy options or change discovery outside recovery scope."""
+    monkeypatch.setenv(variable, value)
+    with patch.object(subprocess, "run") as run, pytest.raises(SystemExit) as error:
+        load_runner().main([])
+    assert error.value.code == 2
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize("options", [[], ["--report"], ["--no-report", "--command-borders"], ["--no-command-borders"]])
+def test_native_all_scenarios_and_output_options(options, monkeypatch):
+    """Let native Molecule orchestrate all scenarios from the collection root with one worker."""
+    monkeypatch.delenv("MOLECULE_OPTS", raising=False)
+    monkeypatch.delenv("MOLECULE_GLOB", raising=False)
+    with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
+        assert load_runner().main(options) == 0
+    assert run.call_args.args[0] == [sys.executable, "-m", "molecule", "test", "--workers", "1", "--all", *options]
+    assert run.call_args.kwargs["cwd"] == ROOT
 
 
 def test_recovery_timeout_terminates_process_group(tmp_path, monkeypatch):
@@ -272,64 +229,50 @@ def test_recovery_timeout_terminates_process_group(tmp_path, monkeypatch):
             process.wait(timeout=5)
 
 
-@pytest.mark.parametrize("workers", [2, "auto", "logical", 4])
-def test_reject_parallel_integration(workers):
-    """Reject shared-resource concurrency before any Molecule action."""
-    runner = load_runner()
-    scenario = MoleculeScenario("default", ROOT, "selected")
-    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=workers)))
-    with (
-        patch.object(scenario, "test", return_value=SimpleNamespace(returncode=0)) as run,
-        pytest.raises(pytest.UsageError, match="serial"),
-    ):
-        runner.test_integration(scenario, request)
-    run.assert_not_called()
-
-
-def test_reject_parallel_on_xdist_worker():
-    """Use workerinput because xdist clears numprocesses on remote workers."""
-    runner = load_runner()
-    scenario = MoleculeScenario("default", ROOT, "selected")
-    config = SimpleNamespace(option=SimpleNamespace(numprocesses=None), workerinput={"workercount": 2})
-    with (
-        patch.object(scenario, "test", return_value=SimpleNamespace(returncode=0)) as run,
-        pytest.raises(pytest.UsageError, match="serial"),
-    ):
-        runner.test_integration(scenario, SimpleNamespace(config=config))
-    run.assert_not_called()
-
-
-@pytest.mark.parametrize("workers", [None, 0, 1])
-def test_allow_serial_integration(workers):
-    """Accept disabled xdist or a single worker."""
-    runner = load_runner()
-    scenario = MoleculeScenario("default", ROOT, "selected")
-    request = SimpleNamespace(config=SimpleNamespace(option=SimpleNamespace(numprocesses=workers)))
-    with patch.object(scenario, "test", return_value=SimpleNamespace(returncode=0)) as run:
-        runner.test_integration(scenario, request)
-    run.assert_called_once_with()
+@pytest.mark.parametrize("selection", [None, "fedora_minimal"])
+def test_cli_discovery_without_actions(selection):
+    """Discover scenarios through the executable entry point without starting containers."""
+    command = [sys.executable, str(ROOT / "tests/run_molecule.py"), "--list"]
+    if selection:
+        command.extend(["-s", selection])
+    result = subprocess.run(command, cwd=ROOT / "extensions", capture_output=True, text=True, check=False, timeout=30)  # noqa: S603
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[0].startswith("Runtime: python=")
+    assert result.stdout.splitlines()[1:] == ([selection] if selection else ["default", "fedora_minimal"])
 
 
 @pytest.mark.parametrize(
-    ("selection", "expected"), [(None, {"default", "fedora_minimal"}), ("fedora_minimal", {"fedora_minimal"})]
+    "versions", [{"python": "3.13.0", "ansible-core": "2.22.0"}, {"python": "3.14.0", "ansible-core": "2.21.0"}]
 )
-def test_plugin_collection_and_selection(selection, expected):
-    """Use actual pytest-ansible discovery and pytest selection without running scenarios."""
-    command = [
-        sys.executable,
-        "-m",
-        "pytest",
-        "--collect-only",
-        "-q",
-        "--no-cov",
-        "-o",
-        "addopts=",
-        "tests/integration/test_integration.py",
+def test_reject_unsupported_runtime(versions, monkeypatch):
+    """Apply the same runtime constraints before CLI execution as before pytest execution."""
+    runner = load_runner()
+    monkeypatch.setattr(runner, "runtime_versions", lambda: versions)
+    with patch.object(subprocess, "run") as run, pytest.raises(SystemExit) as error:
+        runner.main([])
+    assert error.value.code == 2
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [(KeyboardInterrupt(), 130), (-15, 143)])
+def test_interrupt_and_signal_status(outcome, expected):
+    """Retain interrupted status while still attempting failure recovery."""
+    runner = load_runner()
+    kwargs = (
+        {"side_effect": outcome}
+        if isinstance(outcome, BaseException)
+        else {"return_value": SimpleNamespace(returncode=outcome)}
+    )
+    with patch.object(subprocess, "run", **kwargs), patch.object(runner, "recover") as recover:
+        assert runner.main([]) == expected
+    recover.assert_called_once_with(["default", "fedora_minimal"])
+
+
+def test_recovery_covers_all_selected_scenarios():
+    """Recover independently even if one scenario's cleanup fails."""
+    runner = load_runner()
+    with patch.object(runner, "_run_recovery", side_effect=[OSError("failure"), 0, 0, 0]) as recover:
+        runner.recover(["default", "fedora_minimal"])
+    assert [item.args[0][3:] for item in recover.call_args_list] == [
+        [action, "-s", scenario] for scenario in ("default", "fedora_minimal") for action in ("cleanup", "destroy")
     ]
-    if selection:
-        command.extend(["-k", selection])
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False, timeout=60)  # noqa: S603
-    assert result.returncode == 0, result.stdout + result.stderr
-    nodeids = [line for line in result.stdout.splitlines() if "::test_integration[" in line]
-    assert len(nodeids) == len(expected)
-    assert {line.rsplit("-", 1)[-1].rstrip("]") for line in nodeids} == expected

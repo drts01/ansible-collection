@@ -75,4 +75,5 @@ ini_options.testpaths      = [
 extend = ".config/ruff.toml"
 
 [tool.uv]
-package = false
+exclude-newer = "3 days"
+package       = false

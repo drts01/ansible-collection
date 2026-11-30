@@ -18,17 +18,17 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        uses: actions/setup-python@v5.6.0
         with:
           python-version: '3.15'
 
       - name: Install uv
-        uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9  # v7
+        uses: astral-sh/setup-uv@v7.6.0
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -37,7 +37,7 @@ jobs:
         run: uv sync --locked --group dev
 
       - name: Install Podman
-        uses: redhat-actions/podman-install@830746f86c2111dbaad86e1649de7fa164a0dfd2  # main
+        uses: redhat-actions/podman-install@commit-830746f
 
       - name: Run Molecule scenarios
         shell: bash
@@ -48,7 +48,7 @@ jobs:
             | tee tests/output/molecule/molecule.log
 
       - name: Upload Molecule test results
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        uses: actions/upload-artifact@v4.6.2
         if: always()
         with:
           name: molecule-logs-and-diagnostics

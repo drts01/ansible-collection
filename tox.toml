@@ -6,7 +6,7 @@
 # This configuration uses:
 # - tox v4+: Modern test automation framework
 # - tox-ansible>=26.1: Generates test environments for multiple Ansible versions
-# - tox-uv>=1.29: Fast dependency resolution using the uv package manager
+# - tox-uv-bare>=1.37: Lock-based environments using the externally managed uv binary
 #
 # To run tests locally:
 #   tox list              # Show available test environments
@@ -14,10 +14,11 @@
 #   tox                   # Run all test environments
 
 [env_run_base]
-runner       = "uv-venv-lock-runner"
-base_python  = [ "python3.14" ]
-skip_install = "true"
-pass_env     = [
+runner            = "uv-venv-lock-runner"
+dependency_groups = [ "dev" ]
+base_python       = [ "python3.14" ]
+skip_install      = true
+pass_env          = [
   "ANSIBLE_*",
   "CI",
   "MOLECULE_*",
@@ -98,9 +99,9 @@ skip = [
 # Required tox plugins
 # - tox>=4.0: Modern tox with native TOML support
 # - tox-ansible>=26.1: Ansible version matrix generation
-# - tox-uv>=1.29: Fast dependency resolution (~10x faster than pip)
+# - tox-uv-bare>=1.37: Use the same plugin distribution as the build dependency group
 requires = [
   "tox>=4.40",
   "tox-ansible>=26.1",
-  "tox-uv>=1.29",
+  "tox-uv-bare>=1.37",
 ]

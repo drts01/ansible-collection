@@ -1,37 +1,16 @@
 """Identify the effective test runtime and reject unsupported project dependencies."""
 
-import platform
-import sys
-import tomllib
-from importlib.metadata import version
-
 import pytest
-from packaging.requirements import Requirement
-from packaging.specifiers import SpecifierSet
 
-
-def runtime_versions() -> dict[str, str]:
-    """Describe the running interpreter rather than inferring versions from environment names."""
-    return {
-        "python": platform.python_version(),
-        "executable": sys.executable,
-        "ansible-core": version("ansible-core"),
-    }
+from runtime import runtime_versions, validate_runtime
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Fail early if the installed runtime does not satisfy project constraints."""
-    project = tomllib.loads((session.config.rootpath / "pyproject.toml").read_text())["project"]
-    versions = runtime_versions()
-    requirements = {"python": SpecifierSet(project["requires-python"])}
-    for dependency in project["dependencies"]:
-        requirement = Requirement(dependency)
-        if requirement.name == "ansible-core":
-            requirements["ansible-core"] = requirement.specifier
-    for name, constraint in requirements.items():
-        if versions[name] not in constraint:
-            message = f"{name} {versions[name]} does not satisfy project requirement {constraint}"
-            raise pytest.UsageError(message)
+    try:
+        validate_runtime(session.config.rootpath, runtime_versions())
+    except ValueError as error:
+        raise pytest.UsageError(str(error)) from error
 
 
 def pytest_report_header() -> str:

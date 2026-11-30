@@ -14,10 +14,10 @@
 #   tox                   # Run all test environments
 
 [env_run_base]
-runner = "uv-venv-lock-runner"
-base_python = [ "python3.14" ]
+runner       = "uv-venv-lock-runner"
+base_python  = [ "python3.14" ]
 skip_install = "true"
-pass_env = [
+pass_env     = [
   "ANSIBLE_*",
   "CI",
   "MOLECULE_*",
@@ -35,7 +35,7 @@ pass_env = [
 # - Terminal: immediate feedback with missing lines
 # - JUnit: tests/output/junit/results.xml
 description = "Run tests with coverage reporting"
-commands = [
+commands    = [
   [ "pytest", "tests/unit/" ],
 ]
 
@@ -44,8 +44,8 @@ commands = [
 # Validates:
 # - Ansible best practices and style
 # Note: yamllint runs separately via pre-commit hooks
-description = "Run linting and validation checks"
-commands = [
+description       = "Run linting and validation checks"
+commands          = [
   [ "ansible-lint", "--profile=production", "--strict", "--project-dir={tox_root}", "-v" ],
 ]
 dependency_groups = [ "lint" ]
@@ -58,7 +58,7 @@ dependency_groups = [ "lint" ]
 # - Integration with pytest fixtures and plugins
 # - Faster feedback than direct molecule commands
 description = "Run Molecule scenarios via pytest-ansible integration tests"
-commands = [
+commands    = [
   [
     "pytest",
     "tests/integration/",
@@ -77,7 +77,7 @@ commands = [
 # Note: Uses --local flag for faster execution without Docker
 # CI uses containerized sanity for consistency
 description = "Run ansible-test sanity checks locally"
-commands = [
+commands    = [
   [ "ansible-test", "sanity", "--local", "-v" ],
 ]
 

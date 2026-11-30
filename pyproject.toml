@@ -1,24 +1,20 @@
-[build-system]
-build-backend = "uv_build"
-requires = [ "uv-build>=0.10.4,<0.11" ]
-
 [project]
-name = "casc"
-version = "0.1.0"
-description = "Ansible collection for Fedora system configuration and hardening with CIS benchmark-aligned security controls"
-readme = "README.md"
-authors = [ { name = "Carlos Meza", email = "carlos@digitalr00ts.com" } ]
+name            = "casc"
+version         = "0.1.0"
+description     = "Ansible collection for Fedora system configuration and hardening with CIS benchmark-aligned security controls"
+readme          = "README.md"
 requires-python = ">=3.14"
-classifiers = [
+authors         = [ { name = "Carlos Meza", email = "carlos@digitalr00ts.com" } ]
+classifiers     = [
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.14",
 ]
-dependencies = [
+dependencies    = [
   "ansible-core~=2.22",
 ]
 
 [dependency-groups]
-dev = [
+dev   = [
   "molecule-plugins[podman]~=26.11.0",
   "pytest-ansible~=26.11.0",
   "pytest-cov~=7.0",
@@ -27,18 +23,32 @@ build = [
   "tox-ansible~=26.11.1",
   "tox-uv-bare~=1.37",
 ]
-lint = [
+lint  = [
   "ansible-lint~=26.11.1",
 ]
 
-[tool.uv]
-package = false
+[build-system]
+requires      = [ "uv-build>=0.10.4,<0.11" ]
+build-backend = "uv_build"
 
-[tool.ruff]
-extend = ".config/ruff.toml"
+[tool.coverage]
+run.omit             = [
+  "*/test_*",
+  "*/tests/*",
+  "tests/conftest.py",
+  "tests/integration/*",
+]
+run.source           = [ "plugins" ]
+report.exclude_lines = [
+  "def __repr__",
+  "if __name__ == .__main__.:",
+  "pragma: no cover",
+  "raise AssertionError",
+  "raise NotImplementedError",
+]
 
 [tool.pytest]
-ini_options.addopts = [
+ini_options.addopts        = [
   "-vvv",
   "--log-level",
   "WARNING",
@@ -53,26 +63,16 @@ ini_options.addopts = [
 ini_options.filterwarnings = [
   "ignore:AnsibleCollectionFinder has already been configured",
 ]
-ini_options.testpaths = [
-  "tests",
-]
-ini_options.markers = [
+ini_options.markers        = [
   "molecule: mark test as a Molecule scenario execution",
   "slow: mark test as slow running",
 ]
+ini_options.testpaths      = [
+  "tests",
+]
 
-[tool.coverage]
-run.omit = [
-  "*/test_*",
-  "*/tests/*",
-  "tests/conftest.py",
-  "tests/integration/*",
-]
-run.source = [ "plugins" ]
-report.exclude_lines = [
-  "def __repr__",
-  "if __name__ == .__main__.:",
-  "pragma: no cover",
-  "raise AssertionError",
-  "raise NotImplementedError",
-]
+[tool.ruff]
+extend = ".config/ruff.toml"
+
+[tool.uv]
+package = false

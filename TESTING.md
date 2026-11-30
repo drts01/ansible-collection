@@ -2,6 +2,9 @@
 
 This document provides comprehensive information on testing the `drts.casc` Ansible collection.
 
+Consult the [testing specification index](openspec/README.md) for behavioral requirements and outstanding gaps.
+Use this guide for commands and troubleshooting; use project configuration for exact tool and dependency settings.
+
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
@@ -9,6 +12,7 @@ This document provides comprehensive information on testing the `drts.casc` Ansi
 - [Quick Start](#quick-start)
 - [Running Tests with Coverage](#running-tests-with-coverage)
 - [Tox Environments](#tox-environments)
+- [Runtime Compatibility](#runtime-compatibility)
 - [Molecule Testing](#molecule-testing)
 - [Coverage Reports](#coverage-reports)
 - [CI/CD Testing](#cicd-testing)
@@ -45,10 +49,13 @@ git clone https://github.com/drts01/ansible-collection.git
 cd ansible-collection
 
 # Install all development dependencies
-uv sync --group dev
+uv sync --locked --group dev
 
-# Alternatively, install specific dependency groups
-uv sync --group dev --group lint --group build
+# Include tox and lint tools for the commands below
+uv sync --locked --group dev --group lint --group build
+
+# Expose the installed tools, including tox, in this shell
+. .venv/bin/activate
 ```
 
 ## Quick Start
@@ -81,7 +88,10 @@ uv run pytest tests/integration/ --no-cov -v
 
 ## Running Tests with Coverage
 
-Run pytest from the repository root to generate reports at the configured paths. The pytest option `--cov=plugins` measures the actual plugin source tree without requiring collection installation; it overrides the import-namespace source in the coverage configuration. Do not add bare `--cov-report=html` or `--cov-report=xml` flags: use the configured paths.
+Run pytest from the repository root to generate reports at the configured paths.
+The pytest option `--cov=plugins` and the coverage source configuration both target the plugin source tree without
+requiring collection installation.
+Do not add bare `--cov-report=html` or `--cov-report=xml` flags: use the configured paths.
 
 ### Local Testing
 
@@ -165,11 +175,44 @@ Run Molecule scenarios via pytest integration:
 ```bash
 tox run -e molecule
 
-# Run specific integration test
-tox run -e molecule -- tests/integration/test_integration.py
+# Run only the fedora_minimal scenario
+tox run -e molecule -- -k fedora_minimal
 ```
 
-**Note**: The molecule environment runs `tests/integration/` using pytest-ansible discovery in `extensions/molecule/`. Keep execution serial: scenarios share resources, so do not add pytest-xdist `-n` options. The runner normalizes `parent_directory` to the collection root before `.test()`. Molecule 25.12 detects the collection from cwd's `galaxy.yml`, discovers both `extensions/molecule/default/` and `extensions/molecule/fedora_minimal/`, and loads `extensions/molecule/config.yml` automatically. Running from `extensions/` loses collection detection and the shared config; no `MOLECULE_SCENARIO_DIRECTORY`, `MOLECULE_GLOB`, or explicit base-config override is needed from the collection root.
+**Note**: The molecule environment runs `tests/integration/` using pytest-ansible discovery in `extensions/molecule/`.
+The runner normalizes `parent_directory` to the collection root before `.test()`,
+enabling collection discovery and the shared `extensions/molecule/config.yml`.
+Keep execution serial: the runner rejects multiple xdist workers and `MOLECULE_OPTS` overrides of scenario selection
+or lifecycle execution.
+Only `--report`, `--no-report`, `--command-borders`, and `--no-command-borders` are accepted in `MOLECULE_OPTS`.
+
+On scenario failure, the runner attempts fallback cleanup and destruction independently,
+with a 120-second timeout per action.
+Recovery failures are attached to the original failure rather than replacing it.
+Shared lifecycle tasks collect container logs and selected state fields before destruction;
+diagnostics use a 20-second deadline per command and retain the final 64 KiB of each output.
+Inspect `tests/output/molecule/<scenario>/` for snapshots.
+Diagnostic collection is best effort and does not prevent destruction.
+
+## Runtime Compatibility
+
+The locked tooling targets Python 3.14 and ansible-core 2.22.0.
+Unit validation has passed locally on Python 3.14.4 with that Ansible version.
+A selected `fedora_minimal` integration run failed during convergence because `chronyd` could not start; failure status,
+diagnostic capture, and container removal were verified.
+This is not evidence that the collection roles pass integration tests or
+that the full declared Ansible support range has been tested.
+
+Pytest checks its effective interpreter and installed ansible-core against `pyproject.toml` before running tests.
+The session header and JUnit suite properties record the actual Python version, interpreter path, and Ansible version.
+A mismatched runtime fails before test execution;
+refresh the environment with the locked installation command rather than bypassing the check.
+
+`tox list` lists the explicitly configured environments. Optional generated environments from `tox --ansible list` are not an established compatibility matrix: the lock-based runner selects the project's dependencies, not arbitrary Ansible versions advertised by generated environment names. Do not claim coverage of another combination without verifying the effective runtime and recording its successful results.
+
+The current pytest-ansible release deprecates its Molecule wrapper.
+Keep the wrapper while it remains supported;
+plan a separate migration to the Molecule CLI or tox-ansible before that API is removed.
 
 ## Molecule Testing
 
@@ -193,8 +236,11 @@ uv run pytest tests/integration/ --no-cov -v
 # Via tox
 tox run -e molecule
 
-# Run specific integration test
-uv run pytest tests/integration/test_integration.py --no-cov -v
+# Run only the fedora_minimal scenario
+uv run --frozen pytest tests/integration/ --no-cov -v -k fedora_minimal
+
+# Inspect discovered scenarios without starting containers
+uv run --frozen pytest tests/integration/ --collect-only --no-cov -q
 
 # Direct Molecule command from the collection root (auto-loads shared config)
 molecule test -s fedora_minimal
@@ -264,7 +310,9 @@ Use `.github/workflows/tests.yml` as the authoritative CI entry point. Run check
 - Full source-checkout unit suite with coverage in the Python 3.14 `coverage` job; no redundant collection-unit workflows
 - Serial Podman integration tests through the reusable `.github/workflows/molecule.yml`
 
-Use `uv sync --frozen --group dev` and `uv run --frozen pytest` in the coverage and Molecule jobs to consume the existing `uv.lock` without re-resolving or changing it.
+Use `uv sync --locked --group dev` in the coverage
+and Molecule jobs to reject configuration inconsistent with `uv.lock` without changing the lockfile.
+Then use `uv run --frozen pytest` to execute the installed dependency set.
 
 Run `molecule.yml` manually when only container integration testing is needed. Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.
 
@@ -272,7 +320,23 @@ Require `all_green` for the aggregate status. Every dependency, including build/
 
 ### Viewing CI Coverage
 
-Download `unit-coverage-and-junit` from the Actions run for unit HTML/XML coverage and JUnit results. Download `molecule-junit-results` for integration results. Report uploads run even after test failure, but cannot turn a failed test job green. Coverage measures Python plugin execution, not role or container coverage. PR comments and third-party test-report publishing are not configured.
+Download `unit-coverage-and-junit` from the Actions run for unit HTML/XML coverage and JUnit results.
+Download `molecule-junit-results` for integration JUnit results, the pytest transcript,
+and available pre-destruction container snapshots under `tests/output/molecule/`.
+Uploads are attempted even after test failure or when JUnit is missing; they cannot turn failed tests green.
+Coverage measures Python plugin execution, not role or container coverage.
+PR comments and third-party test-report publishing are not configured.
+
+Only superseded pull-request runs cancel each other.
+Default-branch and manual runs use unique concurrency groups.
+Artifact-only test jobs receive read-only repository permissions and do not persist checkout credentials.
+
+**Merge enforcement remains an administrator action.**
+A read-only GitHub check on 2026-11-29 found no classic protection or effective branch rules for `trunk`.
+Configure a branch rule requiring the `all_green` status before merging.
+The workflow's aggregate gate does not by itself prevent merges.
+Hard cancellation, job timeout, and machine loss can also prevent teardown or diagnostic uploads;
+normal-failure recovery does not guarantee recovery from those events.
 
 ## Test Directory Structure
 

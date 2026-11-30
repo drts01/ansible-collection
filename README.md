@@ -67,7 +67,7 @@ uv sync --group dev
 uv run pytest tests/unit/
 
 # Run shared Molecule scenarios serially (requires Podman)
-uv run pytest tests/integration/ --no-cov
+uv run --frozen python tests/run_molecule.py
 
 # Run unit coverage via tox
 tox run -e coverage

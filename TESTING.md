@@ -72,8 +72,8 @@ tox run -e coverage
 # Run only unit tests
 uv run pytest tests/unit/ -v
 
-# Run only integration tests
-uv run pytest tests/integration/ --no-cov -v
+# Run all Molecule scenarios serially (requires Podman)
+uv run --frozen python tests/run_molecule.py
 ```
 
 ### Quick Reference: When to Use Each Command
@@ -170,25 +170,30 @@ ansible-test sanity --docker default -v
 
 ### Molecule Environment
 
-Run Molecule scenarios via pytest integration:
+Run Molecule scenarios through the native CLI runner:
 
 ```bash
 tox run -e molecule
 
 # Run only the fedora_minimal scenario
-tox run -e molecule -- -k fedora_minimal
+tox run -e molecule -- -s fedora_minimal
 ```
 
-**Note**: The molecule environment runs `tests/integration/` using pytest-ansible discovery in `extensions/molecule/`.
-The runner normalizes `parent_directory` to the collection root before `.test()`,
-enabling collection discovery and the shared `extensions/molecule/config.yml`.
-Keep execution serial: the runner rejects multiple xdist workers and `MOLECULE_OPTS` overrides of scenario selection
-or lifecycle execution.
-Only `--report`, `--no-report`, `--command-borders`, and `--no-command-borders` are accepted in `MOLECULE_OPTS`.
+The molecule environment runs `python {tox_root}/tests/run_molecule.py` and forwards arguments after `--`.
+The runner lists scenario files under `extensions/molecule/` and executes native Molecule from the collection root,
+preserving the shared `extensions/molecule/config.yml`.
+Run scenarios serially; the runner does not offer parallel workers.
+Pass `--report`, `--no-report`, `--command-borders`, or `--no-command-borders` directly to the runner.
+Unset `MOLECULE_OPTS`: any nonempty value is rejected rather than silently changing its former wrapper semantics.
+Unset `MOLECULE_GLOB`, including empty values, to keep native discovery aligned with fallback teardown scope.
+Native serial multi-scenario execution stops at the first failure, unlike pytest's former independent tests;
+run scenarios individually when investigating failures in each.
+Use `-s <scenario>` instead of pytest `-k`, and `--list` instead of pytest `--collect-only`.
 
 On scenario failure, the runner attempts fallback cleanup and destruction independently,
 with a 120-second timeout per action.
-Recovery failures are attached to the original failure rather than replacing it.
+Recovery failures are logged without replacing the original exit status.
+For an all-scenario failure, attempt both recovery actions for every selected scenario, including those not yet run.
 Shared lifecycle tasks collect container logs and selected state fields before destruction;
 diagnostics use a 20-second deadline per command and retain the final 64 KiB of each output.
 Inspect `tests/output/molecule/<scenario>/` for snapshots.
@@ -197,22 +202,26 @@ Diagnostic collection is best effort and does not prevent destruction.
 ## Runtime Compatibility
 
 The locked tooling targets Python 3.14 and ansible-core 2.22.0.
-Unit validation has passed locally on Python 3.14.4 with that Ansible version.
-A selected `fedora_minimal` integration run failed during convergence because `chronyd` could not start; failure status,
-diagnostic capture, and container removal were verified.
+Native-runner migration validation on Python 3.14.4 passed 159 unit tests, including failure-recovery tests,
+both directly and through locked tox coverage. Direct and tox `--list` checks discovered both scenarios without lifecycle actions.
+Container-backed lifecycle execution has not been rerun after migration.
+Historical validation before the native-runner migration passed unit tests locally on Python 3.14.4 with that Ansible version.
+A selected `fedora_minimal` integration run with the former pytest wrapper failed during convergence because
+`chronyd` could not start; failure status, diagnostic capture, and container removal were verified at that time.
 This is not evidence that the collection roles pass integration tests or
 that the full declared Ansible support range has been tested.
 
 Pytest checks its effective interpreter and installed ansible-core against `pyproject.toml` before running tests.
-The session header and JUnit suite properties record the actual Python version, interpreter path, and Ansible version.
-A mismatched runtime fails before test execution;
+The unit session header and JUnit suite properties record the actual Python version, interpreter path, and Ansible version.
+The Molecule runner independently validates the same runtime constraints and prints that evidence before execution.
+A mismatched runtime fails before test or scenario execution;
 refresh the environment with the locked installation command rather than bypassing the check.
 
 `tox list` lists the explicitly configured environments. Optional generated environments from `tox --ansible list` are not an established compatibility matrix: the lock-based runner selects the project's dependencies, not arbitrary Ansible versions advertised by generated environment names. Do not claim coverage of another combination without verifying the effective runtime and recording its successful results.
 
-The current pytest-ansible release deprecates its Molecule wrapper.
-Keep the wrapper while it remains supported;
-plan a separate migration to the Molecule CLI or tox-ansible before that API is removed.
+Use plain pytest for unit tests and `tests/run_molecule.py` for Molecule scenarios.
+The deprecated pytest-ansible dependency and wrapper are removed.
+See [the migration note](docs/pytest_ansible_molecule_deprecation.md) for the rationale and historical evidence.
 
 ## Molecule Testing
 
@@ -230,20 +239,20 @@ Validate live kernel enforcement and a fresh SSH/SFTP connection separately on a
 ### Running Molecule Tests
 
 ```bash
-# Via pytest (recommended) - uses pytest-ansible's auto-discovery
-uv run pytest tests/integration/ --no-cov -v
+# Run all discovered scenarios serially from the collection root
+uv run --frozen python tests/run_molecule.py
 
 # Via tox
 tox run -e molecule
 
 # Run only the fedora_minimal scenario
-uv run --frozen pytest tests/integration/ --no-cov -v -k fedora_minimal
+uv run --frozen python tests/run_molecule.py -s fedora_minimal
 
 # Inspect discovered scenarios without starting containers
-uv run --frozen pytest tests/integration/ --collect-only --no-cov -q
+uv run --frozen python tests/run_molecule.py --list
 
-# Direct Molecule command from the collection root (auto-loads shared config)
-molecule test -s fedora_minimal
+# Control native Molecule presentation without changing lifecycle execution
+uv run --frozen python tests/run_molecule.py -s fedora_minimal --report --no-command-borders
 ```
 
 ### Molecule Test Structure
@@ -264,12 +273,13 @@ extensions/molecule/
     ├── converge.yml
     ├── verify.yml
     └── molecule.yml
-tests/integration/
-├── __init__.py
-└── test_integration.py      # Run discovered scenarios from the collection root
+tests/
+└── run_molecule.py          # Discover and run native CLI scenarios from the collection root
 ```
 
-**How it works**: The `tests/integration/test_integration.py` file uses pytest-ansible's `molecule_scenario` fixture, which automatically discovers all scenarios in `extensions/molecule/` and runs them as parameterized tests.
+Run `tests/run_molecule.py` to list scenario files and execute native Molecule serially
+from the collection root with runtime evidence and failure-only recovery.
+Use this entry point instead of direct `molecule test` when those safeguards are required.
 
 ## Coverage Reports
 
@@ -312,7 +322,8 @@ Use `.github/workflows/tests.yml` as the authoritative CI entry point. Run check
 
 Use `uv sync --locked --group dev` in the coverage
 and Molecule jobs to reject configuration inconsistent with `uv.lock` without changing the lockfile.
-Then use `uv run --frozen pytest` to execute the installed dependency set.
+Then use `uv run --frozen pytest tests/unit/` for units and
+`uv run --frozen python tests/run_molecule.py` for scenarios to execute the installed dependency set.
 
 Run `molecule.yml` manually when only container integration testing is needed. Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.
 
@@ -321,9 +332,13 @@ Require `all_green` for the aggregate status. Every dependency, including build/
 ### Viewing CI Coverage
 
 Download `unit-coverage-and-junit` from the Actions run for unit HTML/XML coverage and JUnit results.
-Download `molecule-junit-results` for integration JUnit results, the pytest transcript,
-and available pre-destruction container snapshots under `tests/output/molecule/`.
-Uploads are attempted even after test failure or when JUnit is missing; they cannot turn failed tests green.
+Download `molecule-logs-and-diagnostics` for the full runner stdout/stderr transcript
+(`tests/output/molecule/molecule.log`) and available pre-destruction container snapshots
+under `tests/output/molecule/<scenario>/`.
+Use logs, diagnostics, and the runner exit status as the integration contract; integration JUnit is deliberately removed.
+Molecule `--report` controls console reporting, not XML or Python coverage. Unit JUnit remains unchanged.
+CI merges both output streams before `tee` and enables `pipefail` to retain a failed runner status.
+Uploads are attempted even after scenario failure; they cannot turn failed tests green.
 Coverage measures Python plugin execution, not role or container coverage.
 PR comments and third-party test-report publishing are not configured.
 
@@ -347,8 +362,11 @@ tests/
 │   ├── coverage/
 │   │   ├── html/           # HTML coverage reports
 │   │   └── coverage.xml    # XML coverage data
-│   └── junit/
-│       └── results.xml     # JUnit test results
+│   ├── junit/
+│   │   └── results.xml     # Unit JUnit test results
+│   └── molecule/
+│       ├── molecule.log    # Complete CI runner stdout/stderr
+│       └── <scenario>/     # Best-effort pre-destruction diagnostics
 ├── unit/                    # Unit tests
 │   ├── __init__.py
 │   ├── test_basic.py        # Actual sample filter output and mapping tests
@@ -363,9 +381,7 @@ tests/
 │   ├── test_sysctl.py
 │   ├── test_ssh.py
 │   └── test_ssh_connection_info.py
-└── integration/             # Integration tests (Molecule via pytest-ansible)
-    ├── __init__.py
-    └── test_integration.py  # Uses molecule_scenario fixture
+└── run_molecule.py          # Serial native Molecule CLI runner
 ```
 
 The actual Molecule scenarios are located in `extensions/molecule/` following Ansible's official collection structure.
@@ -405,32 +421,15 @@ Add role assertions to `extensions/molecule/fedora_minimal/verify.yml`:
 
 ### Molecule Tests
 
-Molecule scenarios are tested using pytest-ansible's `molecule_scenario` fixture in `tests/integration/test_integration.py`:
-
-```python
-# tests/integration/test_integration.py
-from pathlib import Path
-
-from pytest_ansible.molecule import MoleculeScenario
-
-def test_integration(molecule_scenario: MoleculeScenario) -> None:
-    """Run molecule for each scenario.
-    
-    Args:
-        molecule_scenario: The molecule scenario object
-    """
-    molecule_scenario.parent_directory = Path(__file__).resolve().parents[2]
-    proc = molecule_scenario.test()
-    assert proc.returncode == 0
-```
-
-The `molecule_scenario` fixture automatically discovers all scenarios in `extensions/molecule/` and parameterizes the test. To add a new Molecule scenario:
+Use native Molecule configuration and the serial runner; do not add pytest fixture/glue tests for scenarios.
+To add a new Molecule scenario:
 
 1. Create a new scenario directory in `extensions/molecule/my_new_scenario/`
 2. Add `molecule.yml`, `converge.yml`, and optionally `verify.yml`
-3. The test will automatically discover and run the new scenario
+3. Run `uv run --frozen python tests/run_molecule.py --list` to verify discovery without lifecycle actions
+4. Run `uv run --frozen python tests/run_molecule.py -s my_new_scenario` to validate the scenario
 
-**Note**: pytest-ansible handles the parameterization automatically - no need to create individual test files for each scenario.
+Keep runner safeguards covered by `tests/unit/test_molecule_runner.py`; mock subprocesses rather than starting containers in unit tests.
 
 ## Troubleshooting
 

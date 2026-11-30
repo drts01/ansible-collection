@@ -54,7 +54,7 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
     molecule = (ROOT / ".github/workflows/molecule.yml").read_text()
     assert "branches: [trunk]" in workflow
     assert "  pull_request:" in workflow
-    assert "    uses: ./.github/workflows/molecule.yml" in workflow
+    assert "    uses: $/.github/workflows/molecule.yml" in workflow
     assert "  workflow_call:" in molecule
     assert "  push:" not in molecule
     assert "  pull_request:" not in molecule
@@ -113,6 +113,17 @@ def test_owned_jobs_have_timeouts_and_unpersisted_checkout(filename) -> None:
         for step in job["steps"]:
             if step.get("uses", "").startswith("actions/checkout@"):
                 assert step["with"]["persist-credentials"] is False
+
+
+def test_releases_queue_without_cancelling_publishing() -> None:
+    """Serialize publishing across tags without replacing pending releases."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    assert workflow["concurrency"] == {
+        "group": "release-galaxy-caller",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+    assert workflow["permissions"] == {"contents": "read"}
 
 
 def test_validation_permissions_match_upstream_contract() -> None:

@@ -1,12 +1,22 @@
 ---
 name: Release drts.ansible_collection
 
-on: # yamllint disable-line rule:truthy
+on:  # yamllint disable-line rule:truthy
   release:
     types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-galaxy-caller
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   release_automation_hub:
-    uses: ansible/ansible-content-actions/.github/workflows/release_galaxy.yaml@main
+    uses: >-  # main
+      ansible/ansible-content-actions/.github/workflows/release_galaxy.yaml@200ecc2700e264c0fd90c78f73de9a9900211dbd
     with:
       environment: release
     secrets:

@@ -78,13 +78,13 @@ uv run --frozen python tests/run_molecule.py
 
 ### Quick Reference: When to Use Each Command
 
-| Command | Use Case | When to Run |
-|---------|----------|-------------|
-| `tox run -e sanity` | Quick validation of code standards | Before committing changes |
-| `tox run -e lint` | Ansible-lint checks | After modifying playbooks/roles |
-| `tox run -e coverage` | Source-checkout unit tests with coverage | Before pushing to remote |
-| `tox run -e molecule` | Integration tests with containers | After role/playbook changes |
-| `tox list` | See all available environments | When exploring test options |
+| Command               | Use Case                                 | When to Run                     |
+| --------------------- | ---------------------------------------- | ------------------------------- |
+| `tox run -e sanity`   | Quick validation of code standards       | Before committing changes       |
+| `tox run -e lint`     | Ansible-lint checks                      | After modifying playbooks/roles |
+| `tox run -e coverage` | Source-checkout unit tests with coverage | Before pushing to remote        |
+| `tox run -e molecule` | Integration tests with containers        | After role/playbook changes     |
+| `tox list`            | See all available environments           | When exploring test options     |
 
 ## Running Tests with Coverage
 
@@ -106,14 +106,15 @@ xdg-open tests/output/coverage/html/index.html  # Linux
 
 ### Coverage Report Formats
 
-- **HTML**: `tests/output/coverage/html/index.html` - Interactive browseable report
+- **HTML**: `tests/output/coverage/html/index.html` - Interactive browsable report
 - **XML**: `tests/output/coverage/coverage.xml` - For CI/CD integration
 - **Terminal**: Immediate feedback with missing lines highlighted
 - **JUnit**: `tests/output/junit/results.xml` - Test execution results
 
 ## Tox Environments
 
-This project uses [tox](https://tox.wiki/) with [tox-ansible](https://ansible.readthedocs.io/projects/tox-ansible/) and [tox-uv](https://github.com/tox-dev/tox-uv) for test automation.
+This project uses [tox](https://tox.wiki/) with [tox-ansible](https://ansible.readthedocs.io/projects/tox-ansible/)
+and [tox-uv](https://github.com/tox-dev/tox-uv) for test automation.
 
 ### Available Environments
 
@@ -132,6 +133,7 @@ tox run -e coverage
 ```
 
 This generates:
+
 - HTML coverage report
 - XML coverage report
 - Terminal output with missing lines
@@ -154,6 +156,7 @@ tox run -e sanity
 ```
 
 **What it checks:**
+
 - **Import validation**: Python import errors in plugins/modules
 - **Syntax**: YAML, Python, and Jinja2 syntax errors
 - **Documentation**: Ansible module/plugin documentation format
@@ -161,9 +164,12 @@ tox run -e sanity
 - **Metadata**: galaxy.yml and runtime.yml validation
 - **Code quality**: Basic pylint/pydocstyle checks
 
-**Note**: This runs with `--local` flag for fast execution without Docker. CI runs containerized sanity tests for consistency. Most checks will be identical, but there may be minor environment differences.
+**Note**: This runs with `--local` flag for fast execution without Docker.
+CI runs containerized sanity tests for consistency.
+Most checks will be identical, but there may be minor environment differences.
 
 **To match CI exactly** (requires Docker/Podman):
+
 ```bash
 ansible-test sanity --docker default -v
 ```
@@ -222,21 +228,49 @@ Python 3.15 migration validation (2026-11-29, macOS):
 Do not treat these checks as container lifecycle or hosted CI validation; neither was run for the Python 3.15 migration.
 
 Historical native-runner migration validation on Python 3.14.4 passed 159 unit tests, including failure-recovery tests,
-both directly and through locked tox coverage. Direct and tox `--list` checks discovered both scenarios without lifecycle actions.
-Container-backed lifecycle execution has not been rerun after the native-runner or Python 3.15 migrations.
-Historical validation before the native-runner migration passed unit tests locally on Python 3.14.4 with that Ansible version.
-A selected `fedora_minimal` integration run with the former pytest wrapper failed during convergence because
-`chronyd` could not start; failure status, diagnostic capture, and container removal were verified at that time.
+both directly and through locked tox coverage.
+Direct and tox `--list` checks discovered both scenarios without lifecycle actions.
+Historical validation before the native-runner migration passed unit tests locally on Python 3.14.4 with
+that Ansible version.
+A selected `fedora_minimal` integration run with the former pytest wrapper failed during convergence
+because `chronyd` could not start; failure status, diagnostic capture, and container removal were verified at that time.
 This is not evidence that the collection roles pass integration tests or
 that the full declared Ansible support range has been tested.
 
+Native-runner follow-up validation (2026-11-30, macOS with Podman VM, Python 3.15.2 and ansible-core 2.22.0):
+
+- Install locked dependencies with `uv sync --locked --group dev --group build`.
+- Reproduce the `chronyd` failure with exit `2`; retain diagnostics and remove the disposable containers.
+- Restore Fedora's `!` ExecStart prefix in the container fixture to avoid systemd credential setup failure.
+  Keep `-x` to disable clock control; do not grant extra capabilities or modify the production service.
+- Install mandatory `procps-ng` for the role's `sysctl` dependency, including persistence-only configuration.
+- Pass `uv run --frozen python tests/run_molecule.py -s fedora_minimal` with exit `0` in 384.35 seconds,
+  including converge, idempotence, verify, cleanup, and destroy.
+- Pass `uv run --frozen python tests/run_molecule.py -s default` with exit `0` in 63.24 seconds, including converge,
+  idempotence, verify, cleanup, and destroy.
+  Validate the scenarios independently; do not treat these runs as a single all-scenario invocation.
+- Confirm both disposable containers are absent after validation.
+- Pass all 161 unit tests with `uv run --frozen pytest tests/unit/`; report 100% plugin coverage.
+- Retain the default transcript in `tests/output/default-native.log`
+  and diagnostics in `tests/output/molecule/default/`.
+- Retain transcripts in `tests/output/fedora_minimal-*.log` and diagnostics in `tests/output/molecule/fedora_minimal/`.
+
+Do not extend this result to hosted CI, time synchronization, fresh SSH/SFTP access, or live kernel sysctl enforcement;
+those paths remain unvalidated.
+
 Pytest checks its effective interpreter and installed ansible-core against `pyproject.toml` before running tests.
-The unit session header and JUnit suite properties record the actual Python version, interpreter path, and Ansible version.
+The unit session header and JUnit suite properties record the actual Python version, interpreter path,
+and Ansible version.
 The Molecule runner independently validates the same runtime constraints and prints that evidence before execution.
 A mismatched runtime fails before test or scenario execution;
 refresh the environment with the locked installation command rather than bypassing the check.
 
-`tox list` lists the explicitly configured environments. Optional generated environments from `tox --ansible list` are not an established compatibility matrix: the lock-based runner selects the project's dependencies, not arbitrary Ansible versions advertised by generated environment names. Do not claim coverage of another combination without verifying the effective runtime and recording its successful results.
+`tox list` lists the explicitly configured environments.
+Optional generated environments from `tox --ansible list` are not an established compatibility matrix:
+the lock-based runner selects the project's dependencies,
+not arbitrary Ansible versions advertised by generated environment names.
+Do not claim coverage of another combination without verifying the effective runtime
+and recording its successful results.
 
 Use plain pytest for unit tests and `tests/run_molecule.py` for Molecule scenarios.
 The deprecated pytest-ansible dependency and wrapper are removed.
@@ -244,7 +278,8 @@ See [the migration note](docs/pytest_ansible_molecule_deprecation.md) for the ra
 
 ## Molecule Testing
 
-Molecule scenarios are located in `extensions/molecule/` following the official Molecule documentation for Ansible collections.
+Molecule scenarios are located in `extensions/molecule/` following the official Molecule documentation
+for Ansible collections.
 
 ### Available Scenarios
 
@@ -252,7 +287,8 @@ Molecule scenarios are located in `extensions/molecule/` following the official 
 - **default**: Default integration scenario
 
 Use `extensions/molecule/default/` for shared lifecycle playbooks and the Fedora systemd fixture.
-Run scenarios serially. Container tests persist kernel policy without applying it to the shared host kernel.
+Run scenarios serially.
+Container tests persist kernel policy without applying it to the shared host kernel.
 Validate live kernel enforcement and a fresh SSH/SFTP connection separately on a disposable Fedora VM.
 
 ### Running Molecule Tests
@@ -276,7 +312,7 @@ uv run --frozen python tests/run_molecule.py -s fedora_minimal --report --no-com
 
 ### Molecule Test Structure
 
-```
+```text
 extensions/molecule/
 ├── config.yml               # Shared Molecule configuration
 ├── fedora_minimal/
@@ -296,8 +332,8 @@ tests/
 └── run_molecule.py          # Discover and run native CLI scenarios from the collection root
 ```
 
-Run `tests/run_molecule.py` to list scenario files and execute native Molecule serially
-from the collection root with runtime evidence and failure-only recovery.
+Run `tests/run_molecule.py` to list scenario files
+and execute native Molecule serially from the collection root with runtime evidence and failure-only recovery.
 Use this entry point instead of direct `molecule test` when those safeguards are required.
 
 ## Coverage Reports
@@ -326,36 +362,51 @@ cat tests/output/junit/results.xml
 
 ### Coverage Thresholds
 
-Currently, no minimum coverage thresholds are enforced. This allows for incremental improvement while maintaining flexibility during development.
+Currently, no minimum coverage thresholds are enforced.
+This allows for incremental improvement while maintaining flexibility during development.
 
 ## CI/CD Testing
 
 ### GitHub Actions Workflows
 
-Use `.github/workflows/tests.yml` as the authoritative CI entry point. Run checks on pushes to `trunk`, all pull requests, and manual dispatch:
+Use `.github/workflows/tests.yml` as the authoritative CI entry point.
+Run checks on pushes to `trunk`, all pull requests, and manual dispatch:
 
 - Changelog validation on PRs only
 - Build/import, Ansible-lint, and sanity checks
-- Full source-checkout unit suite with coverage in the Python 3.15 `coverage` job; no redundant collection-unit workflows
+- Full source-checkout unit suite with coverage in the Python 3.15 `coverage` job;
+  no redundant collection-unit workflows
 - Serial Podman integration tests through the reusable `.github/workflows/molecule.yml`
 
 Use `uv sync --locked --group dev` in the coverage
 and Molecule jobs to reject configuration inconsistent with `uv.lock` without changing the lockfile.
-Then use `uv run --frozen pytest tests/unit/` for units and
-`uv run --frozen python tests/run_molecule.py` for scenarios to execute the installed dependency set.
+Then use `uv run --frozen pytest tests/unit/` for units and `uv run --frozen python tests/run_molecule.py`
+for scenarios to execute the installed dependency set.
 
-Run `molecule.yml` manually when only container integration testing is needed. Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.
+Run `molecule.yml` manually when only container integration testing is needed.
+Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.
 
-Require `all_green` for the aggregate status. Every dependency, including build/import, coverage, and Molecule, must succeed. Failed, cancelled, or skipped checks block the gate; only changelog validation may be skipped outside PRs. Test execution does not use `continue-on-error`.
+Require `all_green` for the aggregate status.
+Every dependency, including build/import, coverage, and Molecule, must succeed.
+Failed, cancelled, or skipped checks block the gate; only changelog validation may be skipped outside PRs.
+Test execution does not use `continue-on-error`.
+
+Treat merge enforcement as a separate repository setting.
+The read-only check on 2026-11-30 found no branch protection or effective rules for `trunk`.
+Configure a required `all_green` status check only with repository-owner authorization.
+Do not treat the latest hosted failures at `8a161933` as results for the local migration;
+no hosted run has validated these unpushed changes.
 
 ### Viewing CI Coverage
 
 Download `unit-coverage-and-junit` from the Actions run for unit HTML/XML coverage and JUnit results.
-Download `molecule-logs-and-diagnostics` for the full runner stdout/stderr transcript
-(`tests/output/molecule/molecule.log`) and available pre-destruction container snapshots
-under `tests/output/molecule/<scenario>/`.
-Use logs, diagnostics, and the runner exit status as the integration contract; integration JUnit is deliberately removed.
-Molecule `--report` controls console reporting, not XML or Python coverage. Unit JUnit remains unchanged.
+Download `molecule-logs-and-diagnostics`
+for the full runner stdout/stderr transcript (`tests/output/molecule/molecule.log`)
+and available pre-destruction container snapshots under `tests/output/molecule/<scenario>/`.
+Use logs, diagnostics, and the runner exit status as the integration contract;
+integration JUnit is deliberately removed.
+Molecule `--report` controls console reporting, not XML or Python coverage.
+Unit JUnit remains unchanged.
 CI merges both output streams before `tee` and enables `pipefail` to retain a failed runner status.
 Uploads are attempted even after scenario failure; they cannot turn failed tests green.
 Coverage measures Python plugin execution, not role or container coverage.
@@ -374,7 +425,7 @@ normal-failure recovery does not guarantee recovery from those events.
 
 ## Test Directory Structure
 
-```
+```text
 tests/
 ├── .gitignore               # Ignore test outputs
 ├── output/                  # Test outputs (gitignored)
@@ -448,7 +499,8 @@ To add a new Molecule scenario:
 3. Run `uv run --frozen python tests/run_molecule.py --list` to verify discovery without lifecycle actions
 4. Run `uv run --frozen python tests/run_molecule.py -s my_new_scenario` to validate the scenario
 
-Keep runner safeguards covered by `tests/unit/test_molecule_runner.py`; mock subprocesses rather than starting containers in unit tests.
+Keep runner safeguards covered by `tests/unit/test_molecule_runner.py`;
+mock subprocesses rather than starting containers in unit tests.
 
 ## Troubleshooting
 
@@ -459,6 +511,7 @@ Keep runner safeguards covered by `tests/unit/test_molecule_runner.py`; mock sub
 **Problem**: No coverage data appears after running tests.
 
 **Solution**:
+
 ```bash
 # Ensure coverage is enabled
 uv run pytest tests/unit/
@@ -475,6 +528,7 @@ ls -la tests/output/coverage/
 **Problem**: Container exits with code 127 or "command not found".
 
 **Solution**:
+
 ```bash
 # Check Podman installation
 podman --version
@@ -491,6 +545,7 @@ podman run --rm registry.fedoraproject.org/fedora:43 /sbin/init --version
 **Problem**: Tests fail with "requires python >=3.15" error.
 
 **Solution**:
+
 ```bash
 # Check Python version
 python3 --version
@@ -511,6 +566,7 @@ uv python list
 **Problem**: Tox fails to create virtual environments.
 
 **Solution**:
+
 ```bash
 # Remove existing tox environments
 rm -rf .tox/
@@ -527,6 +583,7 @@ tox config
 **Problem**: Tests fail with "No module named" errors.
 
 **Solution**:
+
 ```bash
 # Reinstall dependencies
 uv sync --group dev --force

@@ -52,18 +52,13 @@ commands          = [
 dependency_groups = [ "lint" ]
 
 [env.molecule]
-# Molecule test environment - runs integration tests via pytest-ansible
-# This provides:
-# - Automatic discovery of Molecule scenarios in extensions/molecule/
-# - Better test discovery and reporting through pytest
-# - Integration with pytest fixtures and plugins
-# - Faster feedback than direct molecule commands
-description = "Run Molecule scenarios via pytest-ansible integration tests"
+# Run discovered scenarios serially through the native Molecule CLI.
+description = "Run Molecule scenarios with runtime checks and failure recovery"
 commands    = [
   [
-    "pytest",
-    "tests/integration/",
-    { replace = "posargs", default = [ "-v" ], extend = true },
+    "python",
+    "{tox_root}/tests/run_molecule.py",
+    { replace = "posargs", default = [], extend = true },
   ],
 ]
 

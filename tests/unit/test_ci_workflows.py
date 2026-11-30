@@ -59,7 +59,8 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
     assert "  push:" not in molecule and "  pull_request:" not in molecule
     assert "  build-import:" not in molecule
     assert "uv run --frozen pytest tests/unit/" in workflow
-    assert "uv run --frozen pytest tests/integration/" in molecule
+    assert "uv run --frozen python tests/run_molecule.py" in molecule
+    assert "pytest" not in molecule
     assert "python-version: '3.14'" in workflow
     assert "unit-galaxy" not in workflow and "unit-source" not in workflow
     for text in (workflow, molecule):
@@ -70,14 +71,20 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
         assert "tests/molecule/" not in text
 
 
-@pytest.mark.parametrize(("filename", "job_name"), [("tests.yml", "coverage"), ("molecule.yml", "molecule")])
-def test_test_jobs_validate_lock_before_frozen_execution(filename, job_name) -> None:
+@pytest.mark.parametrize(
+    ("filename", "job_name", "command"),
+    [
+        ("tests.yml", "coverage", "uv run --frozen pytest tests/unit/"),
+        ("molecule.yml", "molecule", "uv run --frozen python tests/run_molecule.py"),
+    ],
+)
+def test_test_jobs_validate_lock_before_frozen_execution(filename, job_name, command) -> None:
     """Reject stale locks before running tests without re-resolution."""
     workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
     commands = [step["run"] for step in workflow["jobs"][job_name]["steps"] if "run" in step]
     sync_index = commands.index("uv sync --locked --group dev")
-    pytest_index = next(index for index, command in enumerate(commands) if "uv run --frozen pytest" in command)
-    assert sync_index < pytest_index
+    execution_index = next(index for index, script in enumerate(commands) if command in script)
+    assert sync_index < execution_index
     assert all("uv sync --frozen" not in command for command in commands)
 
 
@@ -134,15 +141,21 @@ def test_artifact_only_jobs_have_read_only_permissions() -> None:
 
 @pytest.mark.parametrize("exit_code", [0, 7])
 def test_molecule_retains_transcript_without_junit(tmp_path, monkeypatch, exit_code) -> None:
-    """Retain both output streams and pytest status even when no JUnit is generated."""
+    """Retain runtime evidence, both output streams, and native runner status without JUnit."""
     workflow = yaml.safe_load((ROOT / ".github/workflows/molecule.yml").read_text())
     steps = workflow["jobs"]["molecule"]["steps"]
-    execution = next(step for step in steps if "uv run --frozen pytest" in step.get("run", ""))
+    execution = next(step for step in steps if "uv run --frozen python" in step.get("run", ""))
     assert execution["shell"] == "bash"
-    assert "-vv" in execution["run"]
-    assert "--capture=tee-sys" in execution["run"]
+    assert "uv run --frozen python tests/run_molecule.py 2>&1" in execution["run"]
+    assert "set -o pipefail" in execution["run"]
     uv = tmp_path / "uv"
-    uv.write_text(f"#!/bin/sh\nprintf 'pytest session header\\n'\nprintf 'phase failure\\n' >&2\nexit {exit_code}\n")
+    uv.write_text(
+        "#!/bin/sh\n"
+        '[ "$*" = "run --frozen python tests/run_molecule.py" ] || exit 99\n'
+        "printf 'Runtime: python, executable, ansible-core\\n'\n"
+        "printf 'phase failure\\n' >&2\n"
+        f"exit {exit_code}\n"
+    )
     uv.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
     result = subprocess.run(  # noqa: S603 - Execute only the checked-in workflow with a local uv stub.
@@ -153,13 +166,12 @@ def test_molecule_retains_transcript_without_junit(tmp_path, monkeypatch, exit_c
         check=False,
     )
     assert result.returncode == exit_code, result.stderr
-    transcript = tmp_path / "tests/output/molecule/pytest.log"
-    assert transcript.read_text() == "pytest session header\nphase failure\n"
+    transcript = tmp_path / "tests/output/molecule/molecule.log"
+    assert transcript.read_text() == "Runtime: python, executable, ansible-core\nphase failure\n"
+    assert transcript.read_text() == result.stdout
     assert not (tmp_path / "tests/output/junit/results.xml").exists()
     upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
     assert steps.index(upload) > steps.index(execution)
     assert upload["if"] == "always()"
-    assert set(upload["with"]["path"].splitlines()) == {
-        "tests/output/junit/results.xml",
-        "tests/output/molecule/",
-    }
+    assert upload["with"]["name"] == "molecule-logs-and-diagnostics"
+    assert upload["with"]["path"] == "tests/output/molecule/"

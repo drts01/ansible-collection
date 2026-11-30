@@ -38,20 +38,18 @@ jobs:
       - name: Install Podman
         uses: redhat-actions/podman-install@main
 
-      - name: Run Molecule tests via pytest
+      - name: Run Molecule scenarios
         shell: bash
         run: |
           set -o pipefail
           mkdir -p tests/output/molecule
-          uv run --frozen pytest tests/integration/ --no-cov -vv --capture=tee-sys 2>&1 \
-            | tee tests/output/molecule/pytest.log
+          uv run --frozen python tests/run_molecule.py 2>&1 \
+            | tee tests/output/molecule/molecule.log
 
       - name: Upload Molecule test results
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: molecule-junit-results
-          path: |
-            tests/output/junit/results.xml
-            tests/output/molecule/
+          name: molecule-logs-and-diagnostics
+          path: tests/output/molecule/
           retention-days: 30

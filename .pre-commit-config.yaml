@@ -1,5 +1,5 @@
 ---
-exclude: ^(.*\.lock|CHANGELOG\.md|\.cline.*|\.serena)
+exclude: ^(.*\.lock|CHANGELOG\.md)
 repos:
   - repo: https://github.com/ansible-network/collection_prep
     rev: a447d2353b11de53b683547b89e468f042ec5cb7  # frozen: 1.1.2
@@ -71,7 +71,6 @@ repos:
         language: system
         types_or: [shell, yaml]
         files: (\.sh$|^\.github/workflows/.*\.ya?ml$)
-
       - id: jactionlint
         name: Validate GitHub Actions (jactionlint)
         entry: mise exec -- jactionlint --ruff=ruff

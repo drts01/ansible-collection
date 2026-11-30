@@ -14,11 +14,13 @@ This directory contains Ansible plugins for the `drts.casc` collection.
 
 ## Development
 
-When adding new plugins to this collection, create the appropriate plugin type directory and add your plugin files there.
+When adding new plugins to this collection,
+create the appropriate plugin type directory and add your plugin files there.
 
 ### Supported Plugin Types
 
 Ansible collections support various plugin types:
+
 - **action** - Action plugins that execute on the controller
 - **become** - Become (privilege escalation) plugins
 - **cache** - Cache plugins for fact caching
@@ -40,5 +42,6 @@ Ansible collections support various plugin types:
 - **vars** - Variable plugins for dynamic variables
 
 For information on developing plugins, see:
+
 - [Ansible Plugin Development](https://docs.ansible.com/ansible/latest/dev_guide/developing_plugins.html)
 - [Ansible Module Development](https://docs.ansible.com/ansible/latest/dev_guide/developing_modules_general.html)

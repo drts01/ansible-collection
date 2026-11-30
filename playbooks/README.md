@@ -1,6 +1,7 @@
 # Playbooks
 
-This directory contains example playbooks demonstrating how to use the roles and plugins from the `drts.casc` collection.
+This directory contains example playbooks demonstrating how to use the roles
+and plugins from the `drts.casc` collection.
 
 ## Available Playbooks
 
@@ -9,6 +10,7 @@ This directory contains example playbooks demonstrating how to use the roles and
 Basic test playbook for the `fedora_minimal` role running against localhost.
 
 **Usage**:
+
 ```bash
 ansible-playbook drts.casc.test_fedora_minimal
 ```
@@ -18,6 +20,7 @@ ansible-playbook drts.casc.test_fedora_minimal
 Production-ready example playbook for configuring Fedora systems with CIS benchmark-aligned security hardening.
 
 **Usage**:
+
 ```bash
 # Run against specific hosts
 ansible-playbook drts.casc.fedora_minimal_setup -i inventory/

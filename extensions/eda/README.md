@@ -4,16 +4,19 @@ This directory contains Event-Driven Ansible rulebooks for the `drts.casc` colle
 
 ## Overview
 
-Event-Driven Ansible (EDA) is a highly scalable, flexible automation capability that works with event sources such as monitoring tools, webhooks, and other streaming data to automatically trigger remediation, provisioning, or other defined actions.
+Event-Driven Ansible (EDA) is a highly scalable,
+flexible automation capability that works with event sources such as monitoring tools, webhooks,
+and other streaming data to automatically trigger remediation, provisioning, or other defined actions.
 
 The rulebooks in this directory demonstrate how to:
+
 - Define event sources
 - Create conditional rules that respond to events
 - Trigger automated actions based on event conditions
 
 ## Directory Structure
 
-```
+```text
 extensions/eda/
 ├── README.md           # This file
 └── rulebooks/          # EDA rulebook definitions
@@ -27,6 +30,7 @@ The `rulebooks/rulebook.yml` file serves as a basic example of EDA functionality
 ### What It Does
 
 The example rulebook:
+
 1. **Event Source**: Uses `ansible.eda.range` to generate 5 sequential events (i=0 through i=4)
 2. **Rule Condition**: Matches when `event.i == 1` (triggers on the second event)
 3. **Action**: Executes the `ansible.eda.hello` playbook when the condition is met
@@ -62,11 +66,13 @@ The example rulebook:
 ### Prerequisites
 
 1. Install Event-Driven Ansible:
+
    ```bash
    pip install ansible-rulebook
    ```
 
 2. Install required collections:
+
    ```bash
    ansible-galaxy collection install ansible.eda
    ```
@@ -80,6 +86,7 @@ ansible-rulebook --rulebook extensions/eda/rulebooks/rulebook.yml -i localhost,
 ```
 
 Expected output:
+
 - 5 events will be generated
 - When event.i equals 1, the hello playbook will run
 - Other events (0, 2, 3, 4) will not trigger the action
@@ -151,6 +158,7 @@ condition: event.cpu_usage > 90
 ### 1. Auto-Remediation
 
 Respond automatically to system alerts:
+
 - Restart services when they fail
 - Clear disk space when thresholds are exceeded
 - Scale infrastructure based on load
@@ -158,6 +166,7 @@ Respond automatically to system alerts:
 ### 2. Security Response
 
 Trigger security playbooks based on alerts:
+
 - Isolate compromised hosts
 - Block suspicious IP addresses
 - Rotate credentials after potential exposure
@@ -165,6 +174,7 @@ Trigger security playbooks based on alerts:
 ### 3. Configuration Enforcement
 
 Maintain desired state:
+
 - Revert unauthorized configuration changes
 - Enforce compliance policies
 - Synchronize configuration across environments
@@ -172,6 +182,7 @@ Maintain desired state:
 ### 4. Workflow Automation
 
 Chain automation based on events:
+
 - Deploy applications after successful builds
 - Update inventories when infrastructure changes
 - Coordinate multi-step provisioning workflows
@@ -213,5 +224,6 @@ To add new rulebooks to this directory:
 ## Support
 
 For issues or questions:
+
 - Collection Repository: https://github.com/drts01/ansible-collection
 - Event-Driven Ansible Issues: https://github.com/ansible/event-driven-ansible/issues

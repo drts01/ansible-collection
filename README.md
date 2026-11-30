@@ -10,8 +10,8 @@ This repository contains the `drts.casc` Ansible Collection.
 
 ## External requirements
 
-Some modules and plugins require external libraries. Please check the
-requirements for each plugin or module you use in the documentation to find out
+Some modules and plugins require external libraries.
+Please check the requirements for each plugin or module you use in the documentation to find out
 which requirements are needed.
 
 ## Included content
@@ -25,38 +25,36 @@ which requirements are needed.
     ansible-galaxy collection install drts.casc
 ```
 
-You can also include it in a `requirements.yml` file and install it via
-`ansible-galaxy collection install -r requirements.yml` using the format:
+You can also include it in a `requirements.yml` file
+and install it via `ansible-galaxy collection install -r requirements.yml` using the format:
 
 ```yaml
 collections:
   - name: drts.casc
 ```
 
-To upgrade the collection to the latest available version, run the following
-command:
+To upgrade the collection to the latest available version, run the following command:
 
 ```bash
 ansible-galaxy collection install drts.casc --upgrade
 ```
 
-You can also install a specific version of the collection, for example, if you
-need to downgrade when something is broken in the latest version (please report
-an issue in this repository). Use the following syntax where `X.Y.Z` can be any
-[available version](https://galaxy.ansible.com/drts/casc):
+You can also install a specific version of the collection, for example,
+if you need to downgrade when something is broken in the latest version (please report an issue in this repository).
+Use the following syntax where `X.Y.Z` can be any [available version](https://galaxy.ansible.com/drts/casc):
 
 ```bash
 ansible-galaxy collection install drts.casc:==X.Y.Z
 ```
 
-See
-[Ansible Using Collections](https://docs.ansible.com/ansible/latest/user_guide/collections_using.html)
+See [Ansible Using Collections](https://docs.ansible.com/ansible/latest/user_guide/collections_using.html)
 for more details.
 
 ## Testing
 
 Use Python 3.15 or newer for the locked development tooling; `.python-version` selects Python 3.15.
-Run source-checkout unit tests with pytest and coverage. Run Molecule integration tests separately with Podman.
+Run source-checkout unit tests with pytest and coverage.
+Run Molecule integration tests separately with Podman.
 
 ### Quick Start
 
@@ -81,6 +79,7 @@ tox run -e lint
 ### Detailed Testing Guide
 
 For comprehensive testing documentation, including:
+
 - Setting up your development environment
 - Running different types of tests (unit, integration, molecule)
 - Understanding coverage reports
@@ -134,16 +133,17 @@ tox list
 ### Contributing
 
 When contributing to this collection:
+
 1. Install development dependencies with `uv sync --locked --group dev --group build`
 2. Run tests locally before submitting PRs
 3. Ensure linting passes with `tox run -e lint`
 4. Update tests for any new features or bug fixes
-5. Follow the [Ansible Collection Development Guidelines](https://docs.ansible.com/ansible/devel/dev_guide/developing_collections.html)
+5. Follow the
+   [Ansible Collection Development Guidelines](https://docs.ansible.com/ansible/devel/dev_guide/developing_collections.html)
 
 ## Release notes
 
-See the
-[changelog](https://github.com/ansible-collections/drts.casc/tree/main/CHANGELOG.rst).
+See the [changelog](https://github.com/ansible-collections/drts.casc/tree/main/CHANGELOG.rst).
 
 ## Roadmap
 

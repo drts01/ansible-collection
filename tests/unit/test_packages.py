@@ -13,7 +13,7 @@ def test_mandatory_packages_survive_overrides() -> None:
     mandatory = re.search(r"\+ (\[[^\]]+\])", source)
     assert mandatory is not None, "Append mandatory packages to the configurable package list"
     packages = ast.literal_eval(mandatory[1])
-    assert set(packages) == {"openssh-server", "chrony", "rsyslog", "sudo", "aide"}
+    assert set(packages) == {"openssh-server", "chrony", "rsyslog", "sudo", "aide", "procps-ng"}
     assert "fedora_minimal_packages_install +" in source
     assert "| unique" in source
     for override in ([], ["curl"], ["aide", "sudo"]):

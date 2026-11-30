@@ -23,6 +23,7 @@ def test_verifier_checks_role_packages_and_service_status() -> None:
         "chrony",
         "rsyslog",
         "sudo",
+        "procps-ng",
     }
     assert "item in ansible_facts['packages']" in package_check["ansible.builtin.assert"]["that"]
     assert "['enabled']" not in source
@@ -51,7 +52,7 @@ def test_core_dump_check_accepts_spacing_and_rejects_comments() -> None:
         "  *\thard\tcore\t0  ",
     ):
         assert (
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - Execute only grep arguments from the checked-in verifier.
                 argv[:-1],
                 input=line + "\n",
                 text=True,
@@ -68,7 +69,7 @@ def test_core_dump_check_accepts_spacing_and_rejects_comments() -> None:
         "* soft core 0",
     ):
         assert (
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - Execute only grep arguments from the checked-in verifier.
                 argv[:-1],
                 input=line + "\n",
                 text=True,
@@ -98,7 +99,7 @@ def test_umask_check_rejects_comments_and_partial_values() -> None:
         ("umask 0027; umask 0000", 1),
     ):
         assert (
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - Execute only grep arguments from the checked-in verifier.
                 argv[:-1],
                 input=line + "\n",
                 text=True,

@@ -16,8 +16,10 @@ All variables use the `fedora_minimal_` prefix for clarity and namespace isolati
 ### Package Management
 
 `fedora_minimal_packages_install` (list, default: `['vim-enhanced', 'git', 'curl', 'aide']`)
+
 - Configure additional packages to install on target systems.
-- Always install `openssh-server`, `chrony`, `rsyslog`, `sudo`, and `aide`, even when overriding this list.
+- Always install `openssh-server`, `chrony`, `rsyslog`, `sudo`, `aide`, and `procps-ng`, even when overriding this list.
+- Install `procps-ng` for `sysctl`, including persistence-only configuration in containers.
 
 ### SSH Hardening
 
@@ -25,41 +27,50 @@ All variables use the `fedora_minimal_` prefix for clarity and namespace isolati
 - `fedora_minimal_ssh_permit_root_login` (bool, default: `false`) - Allow root login (CIS 5.2.2)
 - `fedora_minimal_ssh_password_authentication` (bool, default: `false`) - Allow password auth (CIS 5.2.4)
 - `fedora_minimal_ssh_protocol` (int, default: `2`) - Compatibility option; current OpenSSH supports protocol 2 only
-- `fedora_minimal_ssh_allowed_groups` (list, default: `[]`) - Opt in to literal SSH group restrictions; an empty list adds none
+- `fedora_minimal_ssh_allowed_groups`
+  (list, default: `[]`) - Opt in to literal SSH group restrictions; an empty list adds none
 
 Preserve Fedora's `/etc/ssh/sshd_config.d/*.conf` include chain and system crypto policy.
 Use the built-in SFTP subsystem rather than a distribution-specific executable path.
-Existing restrictions in included fragments still apply. When opting in to a group list, consolidate any included `AllowGroups`
-directives first, including those inside nested `Match` blocks. Reject conflicting group policies before writing configuration;
+Existing restrictions in included fragments still apply.
+When opting in to a group list, consolidate any included `AllowGroups` directives first,
+including those inside nested `Match` blocks.
+Reject conflicting group policies before writing configuration;
 reject dynamic include paths that cannot be safely inspected.
 
 ### System Services
 
 `fedora_minimal_services_enabled` (list, default: `['chronyd', 'rsyslog']`)
+
 - System services to enable and start
 - chronyd: NTP time synchronization
 - rsyslog: Centralized system logging
 
 ### Baseline Security
 
-- `fedora_minimal_security_aide_init` (bool, default: `true`) - Initialize `/var/lib/aide/aide.db.gz` after hardening only when no active baseline exists
-- `fedora_minimal_security_apply_kernel_sysctl` (bool, default: `true`) - Apply kernel settings live; set `false` only for shared-kernel containers to persist configuration without touching the host kernel
+- `fedora_minimal_security_aide_init`
+  (bool, default: `true`) - Initialize `/var/lib/aide/aide.db.gz` after hardening only when no active baseline exists
+- `fedora_minimal_security_apply_kernel_sysctl`
+  (bool, default: `true`) - Apply kernel settings live; set `false` only
+  for shared-kernel containers to persist configuration without touching the host kernel
 - Additional security hardening via sysctl, limits, and file permissions
 
-Preserve existing AIDE baselines. Review legitimate changes and update baselines through a separate maintenance procedure.
-Flush pending host handlers before recording the initial baseline. This also runs handlers notified outside this role.
+Preserve existing AIDE baselines.
+Review legitimate changes and update baselines through a separate maintenance procedure.
+Flush pending host handlers before recording the initial baseline.
+This also runs handlers notified outside this role.
 
 ## CIS Benchmark Alignment
 
 This role implements controls from CIS Fedora Linux Benchmark v1.0.0:
 
-| Control ID | Task | Description |
-|-----------|------|-------------|
-| 5.2.2 | SSH disable root login | Disable direct root SSH access |
-| 5.2.4 | SSH disable password auth | Require key-based authentication |
-| 5.2.6 | SSH protocol version | Enforce SSH protocol 2 |
-| 2.1.x | Time synchronization | Install and enable chronyd |
-| 4.1.x | System logging | Install and enable rsyslog |
+| Control ID | Task                      | Description                      |
+| ---------- | ------------------------- | -------------------------------- |
+| 5.2.2      | SSH disable root login    | Disable direct root SSH access   |
+| 5.2.4      | SSH disable password auth | Require key-based authentication |
+| 5.2.6      | SSH protocol version      | Enforce SSH protocol 2           |
+| 2.1.x      | Time synchronization      | Install and enable chronyd       |
+| 4.1.x      | System logging            | Install and enable rsyslog       |
 
 See task names for complete CIS control mapping.
 
@@ -86,49 +97,54 @@ See task names for complete CIS control mapping.
 ## Testing
 
 Run Molecule from the collection root against the Fedora 43 systemd fixture.
-The fixture uses Podman transport, not SSH, and checks persisted sysctl configuration without changing the shared kernel.
-Validate a fresh key-based SSH/SFTP connection and live sysctl enforcement separately on a disposable Fedora VM before production use.
+The fixture uses Podman transport, not SSH,
+and checks persisted sysctl configuration without changing the shared kernel.
+Run fixture chronyd with `-x` to disable clock control;
+preserve Fedora's `!` ExecStart prefix so chronyd drops its own credentials.
+Without that prefix, systemd credential setup can fail with `217/USER` and `Failed to keep CAP_SYS_ADMIN` in containers.
+Do not grant extra container capabilities or change the production service to work around this fixture constraint.
+Validate time synchronization, a fresh key-based SSH/SFTP connection,
+and live sysctl enforcement separately on a disposable Fedora VM before production use.
+
+Follow the prerequisites, serial lifecycle, and diagnostic guidance in [TESTING.md](../../TESTING.md).
 
 ```bash
-# Run all tests
-molecule test -s fedora_minimal
+# Run convergence, idempotence, verification, and teardown through the native runner
+uv run --frozen python tests/run_molecule.py -s fedora_minimal
 
-# Converge (apply) the role
-molecule converge -s fedora_minimal
-
-# Verify tests only
-molecule verify -s fedora_minimal
-
-# Test idempotence
-molecule idempotence -s fedora_minimal
-
-# Run in check mode
-ansible-playbook site.yml --check
+# Discover scenarios without lifecycle actions
+uv run --frozen python tests/run_molecule.py --list
 ```
 
 ## Known Limitations
 
 ### SSH Lockout Risk
 
-The role manages the complete `/etc/ssh/sshd_config` file. Preserve console or out-of-band access.
-For SSH and Paramiko connections, fail before replacing the file when the current account would be excluded by the requested group list,
-root login would be disabled for a root connection, password credentials (including `--ask-pass`) are supplied while password login would be disabled,
-or the requested port differs from the connected port.
+The role manages the complete `/etc/ssh/sshd_config` file.
+Preserve console or out-of-band access.
+For SSH and Paramiko connections, fail before replacing the file
+when the current account would be excluded by the requested group list,
+root login would be disabled for a root connection, password credentials
+(including `--ask-pass`)
+are supplied while password login would be disabled, or the requested port differs from the connected port.
 
 - Connect as a permitted non-root account with working public-key authentication.
 - Stage firewall and SELinux port changes separately, then reconnect on the requested port.
-- Explicitly enable the current authentication method when bootstrapping from root or password access; migrate to keys before disabling it.
+- Explicitly enable the current authentication method when bootstrapping from root or password access;
+  migrate to keys before disabling it.
 - Test `--check` and then a fresh SSH/SFTP connection on a disposable VM.
 - Retain the actual timestamped backup path reported by the role.
 
-These guards detect common lockouts; they do not prove key validity or cover every vendor `Match`, `AllowUsers`, or `DenyUsers` rule.
+These guards detect common lockouts; they do not prove key validity or cover every vendor `Match`, `AllowUsers`,
+or `DenyUsers` rule.
 Local and container transports cannot prove that a remote login will succeed.
 
 ### AIDE Database Initialization
 
 Initial AIDE database creation can take 10+ minutes on systems with many files.
 Set `fedora_minimal_security_aide_init: false` to defer it, then enable it during a maintenance window.
-Skip initialization in check mode. Never replace an existing active baseline automatically.
+Skip initialization in check mode.
+Never replace an existing active baseline automatically.
 
 ### Performance Considerations
 
@@ -158,6 +174,7 @@ For large systems with many files:
 ### Variables Not Applied
 
 Apply the relevant precedence order, from lowest to highest:
+
 1. Role defaults.
 2. Inventory group variables, then host variables.
 3. Play and role-invocation variables.
@@ -169,19 +186,24 @@ Apply the relevant precedence order, from lowest to highest:
 
 Removing the role stops future enforcement; it does not undo any changes.
 Restore prior SSH, sudo, shell, limits, and sysctl configuration from your configuration management or system backup.
-Restore recorded file modes and service enablement explicitly. Review installed packages before removing them;
-other applications may now depend on them. Reapply the restored kernel settings only on a host whose kernel you own.
+Restore recorded file modes and service enablement explicitly.
+Review installed packages before removing them; other applications may now depend on them.
+Reapply the restored kernel settings only on a host whose kernel you own.
 
 ### Recover SSH Access
 
 Use console, cloud recovery, or other out-of-band access when SSH is unavailable.
 Keep any working session open while testing a new connection.
 
-1. Read the actual timestamped `backup_file` path reported by the role. If unavailable, list candidates:
+1. Read the actual timestamped `backup_file` path reported by the role.
+   If unavailable, list candidates:
+
    ```bash
    sudo find /etc/ssh -maxdepth 1 -type f -name 'sshd_config.*~' -print
    ```
+
 2. Set `backup_path` to the chosen existing backup, then validate and restore it:
+
    ```bash
    read -r -p 'Absolute path of the SSH backup: ' backup_path
    sudo test -f "$backup_path" &&
@@ -191,14 +213,17 @@ Keep any working session open while testing a new connection.
      sudo /usr/sbin/sshd -t &&
      sudo systemctl reload-or-restart sshd
    ```
+
 3. Verify a new SSH login and SFTP transfer before closing the recovery session.
    Restore changed include fragments separately; backing up the main file does not back up those fragments.
 
 ### Preserve the AIDE Baseline
 
-Do not delete or regenerate the active database as a rollback step. Run `sudo aide --check` against the retained baseline,
-review reported changes, and restore trusted files or perform an explicitly approved baseline update.
-A failed initialization may leave `aide.db.new.gz`; a subsequent initialization retries it without replacing an active baseline.
+Do not delete or regenerate the active database as a rollback step.
+Run `sudo aide --check` against the retained baseline, review reported changes,
+and restore trusted files or perform an explicitly approved baseline update.
+A failed initialization may leave `aide.db.new.gz`;
+a subsequent initialization retries it without replacing an active baseline.
 
 ## License
 

@@ -30,6 +30,7 @@
         - chrony
         - rsyslog
         - sudo
+        - procps-ng
 
     # ========================================================================
     # System Services Verification
@@ -199,8 +200,8 @@
       ansible.builtin.assert:
         that:
           - >-
-            (kernel_sysctl_config.content | b64decode |
-            regex_search('(?m)^[ \t]*kernel\.core_pattern[ \t]*=[ \t]*\|/bin/false[ \t]*(?:#.*)?$')) is not none
+              (kernel_sysctl_config.content | b64decode |
+              regex_search('(?m)^[ \t]*kernel\.core_pattern[ \t]*=[ \t]*\|/bin/false[ \t]*(?:#.*)?$')) is not none
         fail_msg: Persisted kernel.core_pattern must disable core dumps
 
     - name: Verify core dump restrictions

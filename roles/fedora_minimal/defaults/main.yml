@@ -5,7 +5,7 @@
 # ============================================================================
 # Package Management (fedora-base-packages capability)
 # ============================================================================
-# Additional packages; openssh-server, chrony, rsyslog, sudo and aide are always installed.
+# Additional packages; openssh-server, chrony, rsyslog, sudo, aide and procps-ng are always installed.
 fedora_minimal_packages_install:
   - vim-enhanced
   - git

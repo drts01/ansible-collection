@@ -4,7 +4,9 @@
 
 - name: packages | Install essential system packages
   ansible.builtin.package:
-    name: "{{ (fedora_minimal_packages_install + ['openssh-server', 'chrony', 'rsyslog', 'sudo', 'aide']) | unique }}"
+    name: >-
+      {{ (fedora_minimal_packages_install + ['openssh-server', 'chrony', 'rsyslog', 'sudo', 'aide', 'procps-ng'])
+         | unique }}
     state: present
   tags:
     - packages

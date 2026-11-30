@@ -1,3 +1,5 @@
+.*cache/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -24,7 +26,6 @@ wheels/
 # Ansible
 *.retry
 .ansible
-.cache
 ansible-creator.log
 
 # Testing

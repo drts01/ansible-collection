@@ -1,5 +1,5 @@
 ---
-exclude: ^(.*\.lock|CHANGELOG\.md|\.cline.*|\.serena|\.openspec)
+exclude: ^(.*\.lock|CHANGELOG\.md|\.cline.*|\.serena)
 repos:
   - repo: https://github.com/ansible-network/collection_prep
     rev: a447d2353b11de53b683547b89e468f042ec5cb7  # frozen: 1.1.2

@@ -2,8 +2,8 @@
 
 This document provides comprehensive information on testing the `drts.casc` Ansible collection.
 
-Consult the [testing specification index](openspec/README.md) for behavioral requirements and outstanding gaps.
-Use this guide for commands and troubleshooting; use project configuration for exact tool and dependency settings.
+Use this guide for testing behavior, commands, troubleshooting, and known validation limits.
+Use project configuration for exact tool and dependency settings.
 
 ## Table of Contents
 

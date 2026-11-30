@@ -24,10 +24,6 @@ shellcheck  = "v0.11.0"
 shuck       = { version = "0.2.11", os = [ "linux", "macos/arm64" ] }
 zizmor      = "1.33.1"
 
-[tasks."setup:dev"]
-description = "Install contributor test dependencies and Git hooks"
-run         = [ "uv sync --group test --frozen", "prek install" ]
-
 [tasks.lint]
 description = "Run active hooks on all tracked files"
 run         = "prek run --all-files"

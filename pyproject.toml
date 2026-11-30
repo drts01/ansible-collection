@@ -34,18 +34,8 @@ lint = [
 [tool.uv]
 package = false
 
-[tool.black]
-line-length = 118
-
-[tool.isort]
-known_first_party = "ansible_collections.drts.casc"
-line_length = 120
-lines_after_imports = 2
-lines_between_types = 1
-profile = "black"
-
-[tool.flake8]
-max-line-length = 120
+[tool.ruff]
+extend = ".config/ruff.toml"
 
 [tool.pytest]
 ini_options.addopts = [

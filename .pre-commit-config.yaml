@@ -1,8 +1,8 @@
 ---
-exclude: ^(CHANGELOG\.md|\.cline.*|\.serena|\.openspec)
+exclude: ^(.*\.lock|CHANGELOG\.md|\.cline.*|\.serena|\.openspec)
 repos:
   - repo: https://github.com/ansible-network/collection_prep
-    rev: 1.1.2
+    rev: a447d2353b11de53b683547b89e468f042ec5cb7  # frozen: 1.1.2
     hooks:
       - id: update-docs
 
@@ -12,7 +12,7 @@ repos:
       - id: check-useless-excludes
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       # - id: check-executables-have-shebangs
       - id: check-merge-conflict
@@ -28,16 +28,13 @@ repos:
         args: [--fix=lf]
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+      - id: check-added-large-files
+      - id: check-case-conflict
 
   - repo: https://github.com/sirosen/texthooks
-    rev: 0.7.1
+    rev: 18040afd19e75f525c1d42bc64a5805982f1c9d0  # frozen: 1.0.0
     hooks:
       - id: fix-smartquotes
-
-  - repo: https://github.com/asottile/add-trailing-comma
-    rev: v4.0.0
-    hooks:
-      - id: add-trailing-comma
 
   # - repo: https://github.com/pre-commit/mirrors-prettier
   #   rev: v4.0.0-alpha.8
@@ -51,45 +48,81 @@ repos:
   #         - prettier
   #         - prettier-plugin-toml
 
-  - repo: https://github.com/PyCQA/isort
-    rev: 8.0.0
+  - repo: local
     hooks:
-      - id: isort
-        name: Sort import statements using isort
-        args: [--filter-files]
+      - id: typos
+        name: Check spelling (typos)
+        entry: mise exec -- typos --config .config/typos.toml --force-exclude
+        language: system
+        types: [text]
+      - id: ryl
+        name: Lint YAML (ryl)
+        entry: mise exec -- ryl check --config-file .config/ryl.toml
+        language: system
+        files: \.(yaml|yml|kiwi)$
+      - id: ryl-format
+        name: Format YAML (ryl)
+        entry: mise exec -- ryl format --config-file .config/ryl.toml
+        types: [yaml]
+        language: system
+      - id: shuck
+        name: Lint shell and workflow scripts (shuck)
+        entry: mise exec -- shuck check
+        language: system
+        types_or: [shell, yaml]
+        files: (\.sh$|^\.github/workflows/.*\.ya?ml$)
+      - id: shuck-format
+        name: Format shell (shuck)
+        entry: mise exec -- shuck format
+        language: system
+        types: [shell]
+      - id: jactionlint
+        name: Validate GitHub Actions (jactionlint)
+        entry: mise exec -- jactionlint --ruff
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: zizmor
+        name: Audit GitHub Actions security (zizmor)
+        entry: mise exec -- zizmor --pedantic --offline .github/workflows
+        language: system
+        files: ^\.github/workflows/(.*\.ya?ml|actions\.lock)$
+        pass_filenames: false
+      - id: tombi
+        name: Lint TOML (Tombi)
+        entry: mise exec -- tombi lint --offline
+        language: system
+        files: (\.toml$)
+      - id: tombi-format
+        name: Format TOML (Tombi)
+        entry: mise exec -- tombi format --offline
+        language: system
+        files: (\.toml$)
+      - id: rumdl
+        name: Lint and fix Markdown (rumdl)
+        entry: mise exec -- rumdl check --fix --config .config/rumdl.toml
+        language: system
+        types: [markdown]
+      - id: ruff
+        name: Lint and fix Python (Ruff)
+        entry: mise exec -- ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Format Python (Ruff)
+        entry: mise exec -- ruff format
+        language: system
+        types: [python]
 
-  - repo: https://github.com/psf/black
-    rev: 26.1.0
-    hooks:
-      - id: black
-
-  - repo: https://github.com/pycqa/flake8
-    rev: 7.3.0
-    hooks:
-      - id: flake8
-        additional_dependencies:
-          - flake8-pyproject
-
-  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
-    rev: v1.7.11.24
-    hooks:
-      - id: actionlint
-        additional_dependencies:
-          - pyflakes
-          - shellcheck-py
   - repo: https://github.com/adrienverge/yamllint.git
-    rev: v1.38.0
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
     hooks:
       - id: yamllint
         args: [-s]
+
   # - repo: https://github.com/shellcheck-py/shellcheck-py
   #   rev: v0.11.0.1
   #   hooks:
   #     - id: shellcheck
-  - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: v2.16.1
-    hooks:
-      - id: pyproject-fmt
   # - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
   #   rev: v9.24.0
   #   hooks:
@@ -100,7 +133,3 @@ repos:
   #   rev: v26.1.1
   #   hooks:
   #     - id: ansible-lint
-  - repo: https://github.com/tox-dev/tox-toml-fmt
-    rev: v1.7.2
-    hooks:
-      - id: tox-toml-fmt

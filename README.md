@@ -55,13 +55,15 @@ for more details.
 
 ## Testing
 
+Use Python 3.15 or newer for the locked development tooling; `.python-version` selects Python 3.15.
 Run source-checkout unit tests with pytest and coverage. Run Molecule integration tests separately with Podman.
 
 ### Quick Start
 
 ```bash
-# Install dependencies
-uv sync --group dev
+# Install dependencies and expose tox
+uv sync --locked --group dev --group build
+. .venv/bin/activate
 
 # Run unit tests with configured coverage reports (no containers)
 uv run pytest tests/unit/
@@ -102,7 +104,8 @@ git clone https://github.com/drts01/ansible-collection.git
 cd ansible-collection
 
 # Install all development dependencies
-uv sync --group dev --group build --group lint
+uv sync --locked --group dev --group build --group lint
+. .venv/bin/activate
 
 # Verify installation
 uv run pytest --version
@@ -123,13 +126,15 @@ tox run
 
 # Run specific tox environment
 tox run -e coverage
-tox run -e ansible-2.20-py3.14
+
+# List actual environments; generated names do not establish runtime compatibility
+tox list
 ```
 
 ### Contributing
 
 When contributing to this collection:
-1. Install development dependencies with `uv sync --group dev`
+1. Install development dependencies with `uv sync --locked --group dev --group build`
 2. Run tests locally before submitting PRs
 3. Ensure linting passes with `tox run -e lint`
 4. Update tests for any new features or bug fixes

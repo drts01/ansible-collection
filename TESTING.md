@@ -22,7 +22,7 @@ Use project configuration for exact tool and dependency settings.
 
 ## Prerequisites
 
-- **Python 3.14**: Required for running tests (specified in .python-version)
+- **Python 3.15+**: Required for running tests (`.python-version` selects 3.15)
 - **uv**: Fast Python package installer and resolver
 - **Podman**: Container runtime for Molecule tests
 - **Git**: Version control
@@ -201,10 +201,29 @@ Diagnostic collection is best effort and does not prevent destruction.
 
 ## Runtime Compatibility
 
-The locked tooling targets Python 3.14 and ansible-core 2.22.0.
-Native-runner migration validation on Python 3.14.4 passed 159 unit tests, including failure-recovery tests,
+Use Python 3.15 or newer for the locked tooling with ansible-core 2.22.0.
+Python 3.14 is no longer supported by the development tooling.
+
+Python 3.15 migration validation (2026-11-29, macOS):
+
+- Regenerate `uv.lock` with `/opt/homebrew/bin/python3.15` (3.15.2); locked package versions remain unchanged.
+- Install successfully with `uv sync --locked --group dev --group build --python /opt/homebrew/bin/python3.15`.
+- Pass all 160 unit tests with `uv run --frozen pytest tests/unit/`
+  and `uv run --frozen --group build tox run -e coverage`, both on Python 3.15.2 and ansible-core 2.22.0.
+- Report 100% plugin coverage across 16 statements; generate HTML, XML, and JUnit reports.
+- Discover `default` and `fedora_minimal` without lifecycle actions using
+  `uv run --frozen python tests/run_molecule.py --list` and
+  `uv run --frozen --group build tox run -e molecule -- --list`.
+- Confirm `tox --ansible list` generates no Python 3.14 environments;
+  generated environments do not establish compatibility.
+- Pass Ruff lint and formatting for the three updated test files.
+  The configured hook split two existing composite assertions while formatting changed files.
+
+Do not treat these checks as container lifecycle or hosted CI validation; neither was run for the Python 3.15 migration.
+
+Historical native-runner migration validation on Python 3.14.4 passed 159 unit tests, including failure-recovery tests,
 both directly and through locked tox coverage. Direct and tox `--list` checks discovered both scenarios without lifecycle actions.
-Container-backed lifecycle execution has not been rerun after migration.
+Container-backed lifecycle execution has not been rerun after the native-runner or Python 3.15 migrations.
 Historical validation before the native-runner migration passed unit tests locally on Python 3.14.4 with that Ansible version.
 A selected `fedora_minimal` integration run with the former pytest wrapper failed during convergence because
 `chronyd` could not start; failure status, diagnostic capture, and container removal were verified at that time.
@@ -317,7 +336,7 @@ Use `.github/workflows/tests.yml` as the authoritative CI entry point. Run check
 
 - Changelog validation on PRs only
 - Build/import, Ansible-lint, and sanity checks
-- Full source-checkout unit suite with coverage in the Python 3.14 `coverage` job; no redundant collection-unit workflows
+- Full source-checkout unit suite with coverage in the Python 3.15 `coverage` job; no redundant collection-unit workflows
 - Serial Podman integration tests through the reusable `.github/workflows/molecule.yml`
 
 Use `uv sync --locked --group dev` in the coverage
@@ -469,19 +488,19 @@ podman run --rm registry.fedoraproject.org/fedora:43 /sbin/init --version
 
 #### 3. Python Version Mismatch
 
-**Problem**: Tests fail with "requires python >=3.14" error.
+**Problem**: Tests fail with "requires python >=3.15" error.
 
 **Solution**:
 ```bash
 # Check Python version
 python3 --version
 
-# Install Python 3.14+
+# Install Python 3.15+
 # macOS:
-brew install python@3.14
+brew install python@3.15
 
 # Fedora:
-sudo dnf install python3.14
+sudo dnf install python3.15
 
 # Update uv Python discovery
 uv python list

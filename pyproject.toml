@@ -15,8 +15,9 @@ dependencies    = [
 
 [dependency-groups]
 dev   = [
+  "molecule~=26.11.1",
   "molecule-plugins[podman]~=26.11.0",
-  "pytest-ansible~=26.11.0",
+  "pytest~=9.2",
   "pytest-cov~=7.0",
 ]
 build = [

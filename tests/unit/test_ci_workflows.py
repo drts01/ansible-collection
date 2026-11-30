@@ -56,13 +56,15 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
     assert "  pull_request:" in workflow
     assert "    uses: ./.github/workflows/molecule.yml" in workflow
     assert "  workflow_call:" in molecule
-    assert "  push:" not in molecule and "  pull_request:" not in molecule
+    assert "  push:" not in molecule
+    assert "  pull_request:" not in molecule
     assert "  build-import:" not in molecule
     assert "uv run --frozen pytest tests/unit/" in workflow
     assert "uv run --frozen python tests/run_molecule.py" in molecule
     assert "pytest" not in molecule
-    assert "python-version: '3.14'" in workflow
-    assert "unit-galaxy" not in workflow and "unit-source" not in workflow
+    assert "python-version: '3.15'" in workflow
+    assert "unit-galaxy" not in workflow
+    assert "unit-source" not in workflow
     for text in (workflow, molecule):
         assert "uv sync --locked --group dev" in text
         assert "uv sync --frozen" not in text

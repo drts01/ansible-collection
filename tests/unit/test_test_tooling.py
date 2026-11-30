@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import yaml
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,31 @@ def test_source_coverage_and_tox_configuration() -> None:
     plugins = {Requirement(value).name for value in tox["tox"]["requires"]} - {"tox"}
     assert plugins <= build
     assert tox["env_run_base"]["dependency_groups"] == ["dev"]
+
+
+def test_python_runtime_configuration_is_aligned() -> None:
+    """Prevent runtime drift across local tooling and owned workflow jobs."""
+    python = (ROOT / ".python-version").read_text().strip()
+    assert python == "3.15"
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert config["project"]["requires-python"] == f">={python}"
+    assert f"Programming Language :: Python :: {python}" in config["project"]["classifiers"]
+    tox = tomllib.loads((ROOT / "tox.toml").read_text())
+    assert tox["env_run_base"]["base_python"] == [f"python{python}"]
+    assert {f"py3.{minor}" for minor in range(10, 15)} <= set(tox["ansible"]["skip"])
+    ruff = tomllib.loads((ROOT / config["tool"]["ruff"]["extend"]).read_text())
+    assert ruff["target-version"] == f"py{python.replace('.', '')}"
+    for filename in ("tests.yml", "molecule.yml"):
+        workflow = yaml.safe_load((ROOT / ".github/workflows" / filename).read_text())
+        for job in workflow["jobs"].values():
+            if "uses" in job:
+                continue
+            runtimes = [
+                step["with"]["python-version"]
+                for step in job["steps"]
+                if step.get("uses", "").startswith("actions/setup-python@")
+            ]
+            assert runtimes == [python], (filename, job)
 
 
 def load_runtime_plugin():

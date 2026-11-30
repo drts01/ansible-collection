@@ -9,9 +9,10 @@ RUN dnf --assumeyes --setopt=install_weak_deps=False install \
 
 # Rootless containers lack CAP_SYS_TIME: exercise the service without changing
 # the host clock. Leave the package itself for the role to install.
+# Preserve Fedora's ! prefix so chronyd handles its own credential drop.
 RUN mkdir -p /etc/systemd/system/chronyd.service.d \
     && printf '%s\n' '[Unit]' 'ConditionCapability=' '[Service]' 'ExecStart=' \
-        'ExecStart=/usr/sbin/chronyd -n -x $OPTIONS' \
+        'ExecStart=!/usr/sbin/chronyd -n -x $OPTIONS' \
         > /etc/systemd/system/chronyd.service.d/container.conf
 
 STOPSIGNAL SIGRTMIN+3

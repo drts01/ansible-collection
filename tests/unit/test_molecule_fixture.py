@@ -82,7 +82,8 @@ def test_fixture_polls_systemd_readiness() -> None:
     assert "['running', 'degraded']" in readiness["until"]
     containerfile = (MOLECULE / "default/Containerfile").read_text()
     assert "/chronyd.service.d" in containerfile
-    assert "/usr/sbin/chronyd -n -x" in containerfile
+    # Preserve Fedora's credential delegation; systemd user setup needs unavailable capabilities.
+    assert "ExecStart=!/usr/sbin/chronyd -n -x" in containerfile
     assert "'ConditionCapability='" in containerfile
     assert "CAP_SYS_TIME" in containerfile
 

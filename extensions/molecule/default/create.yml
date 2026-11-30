@@ -13,6 +13,10 @@
         state: build
       loop: "{{ groups['molecule'] }}"
 
+    # Podman may remove an existing instance when recreate is enabled.
+    - name: Preserve diagnostics before possible container recreation
+      ansible.builtin.include_tasks: tasks/diagnostics.yml
+
     - name: Create containers from inventory
       containers.podman.podman_container:
         hostname: '{{ item }}'

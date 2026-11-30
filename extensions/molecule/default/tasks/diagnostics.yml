@@ -1,0 +1,14 @@
+---
+# The Podman CLI provides bounded logs and field-selected inspect, unlike full container_info output.
+- name: diagnostics | Collect persistent bounded container diagnostics
+  ansible.builtin.command:
+    argv:
+      - '{{ ansible_playbook_python }}'
+      - '{{ playbook_dir }}/diagnostics.py'
+      - '{{ diagnostic_container }}'
+      - '{{ lookup("ansible.builtin.env", "MOLECULE_SCENARIO_NAME") | default("default", true) }}'
+  loop: "{{ groups['molecule'] }}"
+  loop_control:
+    loop_var: diagnostic_container
+  changed_when: false
+  failed_when: false

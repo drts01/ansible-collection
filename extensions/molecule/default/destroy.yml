@@ -3,9 +3,14 @@
   hosts: localhost
   gather_facts: false
   tasks:
-    - name: Remove container instances whether running or stopped
-      containers.podman.podman_container:
-        name: '{{ item }}'
-        state: absent
-        force_delete: true
-      loop: "{{ groups['molecule'] }}"
+    - name: Collect diagnostics before removing containers
+      block:
+        - name: Preserve container diagnostics
+          ansible.builtin.include_tasks: tasks/diagnostics.yml
+      always:
+        - name: Remove container instances whether running or stopped
+          containers.podman.podman_container:
+            name: '{{ item }}'
+            state: absent
+            force_delete: true
+          loop: "{{ groups['molecule'] }}"

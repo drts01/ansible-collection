@@ -242,15 +242,20 @@ def test_cli_discovery_without_actions(selection):
 
 
 @pytest.mark.parametrize(
-    "versions", [{"python": "3.13.0", "ansible-core": "2.22.0"}, {"python": "3.14.0", "ansible-core": "2.21.0"}]
+    ("versions", "rejected"),
+    [
+        ({"python": "3.14.4", "ansible-core": "2.22.0"}, "python 3.14.4"),
+        ({"python": "3.15.2", "ansible-core": "2.21.0"}, "ansible-core 2.21.0"),
+    ],
 )
-def test_reject_unsupported_runtime(versions, monkeypatch):
+def test_reject_unsupported_runtime(versions, rejected, monkeypatch, capsys):
     """Apply the same runtime constraints before CLI execution as before pytest execution."""
     runner = load_runner()
     monkeypatch.setattr(runner, "runtime_versions", lambda: versions)
     with patch.object(subprocess, "run") as run, pytest.raises(SystemExit) as error:
         runner.main([])
     assert error.value.code == 2
+    assert rejected in capsys.readouterr().err
     run.assert_not_called()
 
 

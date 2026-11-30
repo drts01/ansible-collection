@@ -3,11 +3,11 @@ name            = "casc"
 version         = "0.1.0"
 description     = "Ansible collection for Fedora system configuration and hardening with CIS benchmark-aligned security controls"
 readme          = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 authors         = [ { name = "Carlos Meza", email = "carlos@digitalr00ts.com" } ]
 classifiers     = [
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 ]
 dependencies    = [
   "ansible-core~=2.22",

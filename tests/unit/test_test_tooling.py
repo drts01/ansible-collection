@@ -42,13 +42,16 @@ def load_runtime_plugin():
     return module
 
 
-@pytest.mark.parametrize(("python", "ansible"), [("3.13.9", "2.22.0"), ("3.14.4", "2.20.3")])
-def test_runtime_rejects_incompatible_versions(python, ansible):
+@pytest.mark.parametrize(
+    ("python", "ansible", "rejected"),
+    [("3.14.4", "2.22.0", "python 3.14.4"), ("3.15.2", "2.20.3", "ansible-core 2.20.3")],
+)
+def test_runtime_rejects_incompatible_versions(python, ansible, rejected):
     """Do not label an incompatible runtime as validation of project requirements."""
     plugin = load_runtime_plugin()
     with (
         patch.object(plugin, "runtime_versions", return_value={"python": python, "ansible-core": ansible}),
-        pytest.raises(pytest.UsageError, match="does not satisfy"),
+        pytest.raises(pytest.UsageError, match=rf"{rejected} does not satisfy"),
     ):
         plugin.pytest_sessionstart(SimpleNamespace(config=SimpleNamespace(rootpath=ROOT)))
 
@@ -72,7 +75,7 @@ def test_locked_install_rejects_stale_project_without_rewriting_lock(tmp_path):
     if uv is None:
         pytest.skip("uv is required for the lock-consistency integration check")
     project = tmp_path / "pyproject.toml"
-    project.write_text('[project]\nname = "lock-contract"\nversion = "1.0.0"\nrequires-python = ">=3.14"\n')
+    project.write_text('[project]\nname = "lock-contract"\nversion = "1.0.0"\nrequires-python = ">=3.15"\n')
     command = [uv, "lock", "--offline", "--python", sys.executable]
     subprocess.run(command, cwd=tmp_path, check=True, capture_output=True, timeout=30)  # noqa: S603
     lock = tmp_path / "uv.lock"

@@ -51,7 +51,7 @@ def test_aide_preserves_existing_baseline_and_retries_failed_initialization() ->
         assert bypass not in source
 
 
-@pytest.mark.parametrize("enabled,check_mode", [(False, False), (False, True), (True, True)])
+@pytest.mark.parametrize(("enabled", "check_mode"), [(False, False), (False, True), (True, True)])
 def test_skipped_aide_stat_does_not_require_database_facts(enabled: bool, check_mode: bool) -> None:
     """Short-circuit before accessing stat data omitted by a skipped task."""
     tasks = yaml.safe_load((TASKS / "aide.yml").read_text(encoding="utf-8"))

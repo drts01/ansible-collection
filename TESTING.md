@@ -274,7 +274,6 @@ and recording its successful results.
 
 Use plain pytest for unit tests and `tests/run_molecule.py` for Molecule scenarios.
 The deprecated pytest-ansible dependency and wrapper are removed.
-See [the migration note](docs/pytest_ansible_molecule_deprecation.md) for the rationale and historical evidence.
 
 ## Molecule Testing
 

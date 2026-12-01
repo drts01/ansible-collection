@@ -36,7 +36,7 @@ def _capture(command: list[str]) -> tuple[str, bytes]:
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
                             raise subprocess.TimeoutExpired(command, COMMAND_TIMEOUT)
-                        for key, _ in selector.select(remaining):
+                        for key, _events in selector.select(remaining):
                             chunk = os.read(key.fd, 16_384)
                             if not chunk:
                                 selector.unregister(key.fileobj)

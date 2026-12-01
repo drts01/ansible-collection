@@ -180,7 +180,7 @@ def test_diagnostic_stream_retains_only_bounded_tail(monkeypatch):
     tracemalloc.start()
     try:
         status, tail = module._capture([sys.executable, "-c", code])
-        _, peak = tracemalloc.get_traced_memory()
+        _current, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
     assert status == "exit code 0"

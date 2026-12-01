@@ -1,5 +1,6 @@
 """Exercise the rendered Fedora SSH policy and its pre-change safety guards."""
 
+import runpy
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ def render_policy(**overrides: object) -> str:
     """Render without gathered facts, just as a facts-disabled caller would."""
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     defaults.update(overrides)
-    environment = Environment(undefined=StrictUndefined, trim_blocks=True, keep_trailing_newline=True)
+    environment = Environment(undefined=StrictUndefined, autoescape=True, trim_blocks=True, keep_trailing_newline=True)
     environment.filters["ternary"] = lambda value, yes, no: yes if value else no
     return environment.from_string((ROLE / "templates/sshd_config.j2").read_text()).render(defaults)
 
@@ -63,7 +64,7 @@ def test_explicit_groups_and_authentication_overrides() -> None:
         ("operator", False, False, False, 22, ["operations"], ["operations"], True),
     ],
 )
-def test_remote_access_guard(user, permit_root, password, permit_password, port, groups, memberships, safe) -> None:
+def test_remote_access_guard(*, user, permit_root, password, permit_password, port, groups, memberships, safe) -> None:
     """Evaluate the actual task assertions against representative remote sessions."""
     tasks = yaml.safe_load((ROLE / "tasks/ssh.yml").read_text())
     guard_block = next(task for task in tasks if task["name"] == "ssh | Inspect and guard the remote login")
@@ -72,7 +73,7 @@ def test_remote_access_guard(user, permit_root, password, permit_password, port,
         for task in guard_block["block"]
         if task["name"] == "ssh | Guard the current remote connection"
     )
-    environment = Environment(undefined=StrictUndefined)
+    environment = Environment(undefined=StrictUndefined, autoescape=True)
     environment.filters["bool"] = bool
     environment.filters["intersect"] = lambda left, right: list(set(left).intersection(right))
     context = {
@@ -97,8 +98,6 @@ def test_remote_access_guard(user, permit_root, password, permit_password, port,
 @pytest.mark.parametrize("quoted", [False, True])
 def test_nested_conditional_groups_are_rejected(tmp_path: Path, directive: str, filename: str, quoted: bool) -> None:
     """Reject conflicting groups even in nested, currently inactive Match blocks."""
-    import runpy
-
     check = runpy.run_path(str(ROLE / "files/check_ssh_includes.py"))["check_includes"]
     nested = tmp_path / filename
     nested.write_text(f"Match User outsider\n    {directive}\n")
@@ -111,8 +110,6 @@ def test_nested_conditional_groups_are_rejected(tmp_path: Path, directive: str, 
 
 def test_vendor_crypto_includes_and_cycles_are_safe(tmp_path: Path) -> None:
     """Keep vendor crypto settings; stop revisiting files in cyclic include trees."""
-    import runpy
-
     check = runpy.run_path(str(ROLE / "files/check_ssh_includes.py"))["check_includes"]
     config = tmp_path / "crypto.conf"
     config.write_text(f"# AllowGroups ignored\nCiphers aes256-ctr\nInclude {config}\n")

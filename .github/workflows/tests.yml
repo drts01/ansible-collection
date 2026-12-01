@@ -32,9 +32,44 @@ jobs:
     uses: >-  # main
       ansible/ansible-content-actions/.github/workflows/ansible_lint.yaml@200ecc2700e264c0fd90c78f73de9a9900211dbd
   sanity:
+    name: Sanity
     permissions:
       contents: read
-    uses: ansible/ansible-content-actions/.github/workflows/sanity.yaml@200ecc2700e264c0fd90c78f73de9a9900211dbd  # main
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ansible_collections/drts/casc
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: ansible_collections/drts/casc
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7.6.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: ansible_collections/drts/casc/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+
+      - name: Run sanity checks
+        run: uv run --frozen ansible-test sanity --docker default --python 3.15 --requirements -v
+
+      - name: Upload sanity reports
+        uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: sanity-reports
+          path: ansible_collections/drts/casc/tests/output/
+          retention-days: 30
   molecule:
     permissions:
       contents: read

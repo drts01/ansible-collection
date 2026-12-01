@@ -48,6 +48,26 @@ def test_ci_gate_requires_every_check() -> None:
                         assert allowed, (event, name, result)
 
 
+def test_sanity_uses_one_locked_runtime_without_generated_matrix() -> None:
+    """Keep sanity on the supported runtime instead of upstream matrix defaults."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    sanity = workflow["jobs"]["sanity"]
+    assert "uses" not in sanity
+    assert "strategy" not in sanity
+    collection = "ansible_collections/drts/casc"
+    assert sanity["defaults"]["run"]["working-directory"] == collection
+    steps = sanity["steps"]
+    checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["path"] == collection
+    assert any(
+        step.get("run") == "uv run --frozen ansible-test sanity --docker default --python 3.15 --requirements -v"
+        for step in steps
+    )
+    upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == f"{collection}/tests/output/"
+
+
 def test_ci_routes_tests_without_duplicate_reports() -> None:
     """Keep one automatic workflow and make test execution authoritative."""
     workflow = (ROOT / ".github/workflows/tests.yml").read_text()
@@ -77,6 +97,7 @@ def test_ci_routes_tests_without_duplicate_reports() -> None:
     ("filename", "job_name", "command"),
     [
         ("tests.yml", "coverage", "uv run --frozen pytest tests/unit/"),
+        ("tests.yml", "sanity", "uv run --frozen ansible-test sanity"),
         ("molecule.yml", "molecule", "uv run --frozen python tests/run_molecule.py"),
     ],
 )

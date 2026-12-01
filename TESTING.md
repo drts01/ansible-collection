@@ -171,7 +171,7 @@ Most checks will be identical, but there may be minor environment differences.
 **To match CI exactly** (requires Docker/Podman):
 
 ```bash
-ansible-test sanity --docker default -v
+uv run --frozen ansible-test sanity --docker default --python 3.15 --requirements -v
 ```
 
 ### Molecule Environment
@@ -372,15 +372,22 @@ Use `.github/workflows/tests.yml` as the authoritative CI entry point.
 Run checks on pushes to `trunk`, all pull requests, and manual dispatch:
 
 - Changelog validation on PRs only
-- Build/import, Ansible-lint, and sanity checks
+- Build/import and Ansible-lint checks
+- One containerized sanity job using locked ansible-core 2.22 and Python 3.15;
+  no upstream-generated Ansible/Python matrix
 - Full source-checkout unit suite with coverage in the Python 3.15 `coverage` job;
   no redundant collection-unit workflows
 - Serial Podman integration tests through the reusable `.github/workflows/molecule.yml`
 
-Use `uv sync --locked --group dev` in the coverage
+Use `uv sync --locked --group dev` in the sanity, coverage,
 and Molecule jobs to reject configuration inconsistent with `uv.lock` without changing the lockfile.
 Then use `uv run --frozen pytest tests/unit/` for units and `uv run --frozen python tests/run_molecule.py`
 for scenarios to execute the installed dependency set.
+
+Check out sanity sources under `ansible_collections/drts/casc`, as required by `ansible-test`.
+Retain sanity reports from `tests/output/` even when checks fail.
+Test newer supported versions by updating the lockfile and selected Python version;
+do not treat the single tested combination as evidence for every version above the minimums.
 
 Run `molecule.yml` manually when only container integration testing is needed.
 Its only triggers are `workflow_call` and `workflow_dispatch`; it does not duplicate common checks.

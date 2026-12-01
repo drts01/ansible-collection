@@ -126,7 +126,13 @@ For SSH and Paramiko connections, fail before replacing the file
 when the current account would be excluded by the requested group list,
 root login would be disabled for a root connection, password credentials
 (including `--ask-pass`)
-are supplied while password login would be disabled, or the requested port differs from the connected port.
+are supplied while password login would be disabled,
+or the requested daemon port differs from the server-side port of the established connection.
+Read `SSH_CONNECTION` without privilege escalation, including in check mode; fail closed when it is missing, malformed,
+or contains ports outside `1..65535`.
+Compare its fourth field with `fedora_minimal_ssh_port`, not the client transport variable `ansible_port`.
+For example, forward client port `2222` to guest port `22` and set `fedora_minimal_ssh_port: 22`.
+Keep these values distinct when using NAT or SSH port forwarding.
 
 - Connect as a permitted non-root account with working public-key authentication.
 - Stage firewall and SELinux port changes separately, then reconnect on the requested port.

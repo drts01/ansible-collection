@@ -5,7 +5,7 @@
       - fedora_minimal_ssh_port | int >= 1
       - fedora_minimal_ssh_port | int <= 65535
       - >-
-        fedora_minimal_ssh_allowed_groups | reject('match', '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') | list | length == 0
+          fedora_minimal_ssh_allowed_groups | reject('match', '^[A-Za-z0-9_][A-Za-z0-9_.-]*$') | list | length == 0
     fail_msg: Supply a valid SSH port and literal group names without whitespace or patterns.
 
 - name: ssh | Inspect and guard the remote login
@@ -16,6 +16,28 @@
     - name: ssh | Inspect effective connection authentication
       drts.casc.ssh_connection_info: {}
       register: fedora_minimal__ssh_connection
+    - name: ssh | Read the server-side SSH connection
+      ansible.builtin.command:
+        argv:
+          - printenv
+          - SSH_CONNECTION
+      become: false
+      check_mode: false
+      changed_when: false
+      register: fedora_minimal__ssh_server_connection
+
+    - name: ssh | Validate the server-side SSH connection
+      ansible.builtin.assert:
+        that:
+          - fedora_minimal__ssh_server_connection.stdout.split() | length == 4
+          - fedora_minimal__ssh_server_connection.stdout.split()[1] is match('^[0-9]+$')
+          - fedora_minimal__ssh_server_connection.stdout.split()[3] is match('^[0-9]+$')
+          - fedora_minimal__ssh_server_connection.stdout.split()[1] | int >= 1
+          - fedora_minimal__ssh_server_connection.stdout.split()[1] | int <= 65535
+          - fedora_minimal__ssh_server_connection.stdout.split()[3] | int >= 1
+          - fedora_minimal__ssh_server_connection.stdout.split()[3] | int <= 65535
+        fail_msg: Refusing to configure SSH without valid unprivileged SSH_CONNECTION information.
+
     - name: ssh | Read the unprivileged connection identity
       ansible.builtin.command: id -un
       become: false
@@ -35,12 +57,12 @@
         that:
           - fedora_minimal__ssh_login.stdout != 'root' or fedora_minimal_ssh_permit_root_login | bool
           - >-
-            fedora_minimal_ssh_password_authentication | bool or
-            not fedora_minimal__ssh_connection.password_supplied
-          - fedora_minimal_ssh_port | int == ansible_port | default(22) | int
+              fedora_minimal_ssh_password_authentication | bool or
+              not fedora_minimal__ssh_connection.password_supplied
+          - fedora_minimal_ssh_port | int == fedora_minimal__ssh_server_connection.stdout.split()[3] | int
           - >-
-            fedora_minimal_ssh_allowed_groups | length == 0 or
-            fedora_minimal__ssh_groups.stdout.split() | intersect(fedora_minimal_ssh_allowed_groups) | length > 0
+              fedora_minimal_ssh_allowed_groups | length == 0 or
+              fedora_minimal__ssh_groups.stdout.split() | intersect(fedora_minimal_ssh_allowed_groups) | length > 0
         fail_msg: >-
           Refusing a detectable SSH lockout. Connect as a permitted non-root key-authenticated account,
           or explicitly allow the current authentication method. Stage port/firewall/SELinux changes

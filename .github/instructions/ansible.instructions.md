@@ -1,6 +1,6 @@
 ---
-description: 'Collection-specific safety and lifecycle constraints for Ansible content'
-applyTo: 'roles/**,playbooks/**,extensions/molecule/**,requirements.yml,galaxy.yml,ansible.cfg'
+description: Collection-specific safety and lifecycle constraints for Ansible content
+applyTo: roles/**,playbooks/**,extensions/molecule/**,requirements.yml,galaxy.yml,ansible.cfg
 ---
 
 # Ansible instructions

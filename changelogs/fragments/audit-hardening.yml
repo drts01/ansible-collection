@@ -2,17 +2,17 @@
 bugfixes:
   - fedora_minimal - install service prerequisites even when the optional package list is overridden.
   - >-
-    fedora_minimal - guard detectable SSH lockouts, use internal SFTP,
-    preserve Fedora crypto-policy includes, and remove timestamp-driven restarts.
+      fedora_minimal - guard detectable SSH lockouts, use internal SFTP,
+      preserve Fedora crypto-policy includes, and remove timestamp-driven restarts.
   - fedora_minimal - discover private host keys remotely and correctly replace existing sudo defaults.
   - fedora_minimal - initialize Fedora AIDE after hardening and preserve existing active baselines.
   - >-
-    testing - load Molecule from the collection root, serialize shared fixtures,
-    boot systemd, and remove test containers.
+      testing - load Molecule from the collection root, serialize shared fixtures,
+      boot systemd, and remove test containers.
   - testing - enforce required CI results and preserve configured coverage report paths.
 minor_changes:
   - >-
-    fedora_minimal - add optional SSH allowed groups and an explicit persistence-only
-    sysctl mode for shared-kernel containers.
+      fedora_minimal - add optional SSH allowed groups and an explicit persistence-only
+      sysctl mode for shared-kernel containers.
 doc_changes:
   - Document actual SSH backup recovery and clarify that removing the role does not revert managed state.

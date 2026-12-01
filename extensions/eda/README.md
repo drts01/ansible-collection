@@ -120,7 +120,7 @@ Event-Driven Ansible supports various event sources:
         run_playbook:
           name: playbooks/remediation.yml
           extra_vars:
-            alert_id: "{{ event.payload.id }}"
+            alert_id: '{{ event.payload.id }}'
 ```
 
 ### Condition Expressions

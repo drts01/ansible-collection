@@ -1,5 +1,5 @@
 ---
-description: 'Python plugin, helper, and test conventions for the Ansible collection'
+description: Python plugin, helper, and test conventions for the Ansible collection
 applyTo: '**/*.py'
 ---
 

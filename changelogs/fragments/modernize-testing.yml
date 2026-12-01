@@ -16,7 +16,7 @@ minor_changes:
 
 doc_changes:
   - >-
-    Created comprehensive TESTING.md documentation covering unit tests, integration tests, and
-    Molecule scenarios
+      Created comprehensive TESTING.md documentation covering unit tests, integration tests, and
+      Molecule scenarios
   - Updated README.md with quick start testing commands and development workflow
   - Added troubleshooting guide and test directory structure documentation

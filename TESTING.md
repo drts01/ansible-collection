@@ -486,13 +486,13 @@ Add role assertions to `extensions/molecule/fedora_minimal/verify.yml`:
 ---
 - name: Test my feature
   ansible.builtin.debug:
-    msg: "Testing feature"
+    msg: Testing feature
 
 - name: Assert expected behavior
   ansible.builtin.assert:
     that:
       - condition_is_true
-    fail_msg: "Test failed"
+    fail_msg: Test failed
 ```
 
 ### Molecule Tests

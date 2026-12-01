@@ -4,13 +4,10 @@ import platform
 import sys
 import tomllib
 from importlib.metadata import version
-from typing import TYPE_CHECKING
+from pathlib import Path  # noqa: TC003 - Ansible sanity checks annotations as Python 3.13.
 
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def runtime_versions() -> dict[str, str]:

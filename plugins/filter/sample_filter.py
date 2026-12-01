@@ -3,10 +3,7 @@
 
 """Sample filter plugin for testing collection infrastructure."""
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from collections.abc import Callable  # noqa: TC003 - Ansible sanity checks annotations as Python 3.13.
 
 
 def sample_filter(value: str) -> str:

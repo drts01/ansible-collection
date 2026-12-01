@@ -13,7 +13,7 @@ class ActionModule(ActionBase):
     _supports_async = False
     _VALID_ARGS = frozenset()
 
-    def run(self, tmp=None, task_vars=None):
+    def run(self, tmp: str | None = None, task_vars: dict[str, object] | None = None) -> dict[str, object]:
         """Include prompted passwords, which are absent from inventory variables."""
         result = super().run(tmp, task_vars)
         result.update(

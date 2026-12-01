@@ -3,7 +3,7 @@ exclude = [
 ]
 
 [files]
-yaml     = [ "*.y*ml", "*.kiwi" ]
+yaml     = [ "*.y*ml", "*.kiwi", ".yamllint" ]
 markdown = [ "*.md" ]
 
 [lint]

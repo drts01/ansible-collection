@@ -76,5 +76,7 @@ ini_options.testpaths      = [
 extend = ".config/ruff.toml"
 
 [tool.uv]
-exclude-newer = "3 days"
-package       = false
+exclude-newer         = "3 days"
+# Allow the ansible-core release containing the corrected sanity test container.
+exclude-newer-package = { ansible-core = false }
+package               = false

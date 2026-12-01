@@ -3,8 +3,13 @@
 
 """Sample filter plugin for testing collection infrastructure."""
 
+from typing import TYPE_CHECKING
 
-def sample_filter(value):
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+def sample_filter(value: str) -> str:
     """Simple filter that prepends 'Hello, ' to the input value.
 
     Args:
@@ -25,7 +30,7 @@ def sample_filter(value):
 class FilterModule:
     """Ansible filter plugin class."""
 
-    def filters(self):
+    def filters(self) -> dict[str, Callable[[str], str]]:
         """Return filter plugin mappings.
 
         Returns:

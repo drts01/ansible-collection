@@ -14,8 +14,10 @@ def check_includes(patterns: list[str]) -> None:
         pattern = pending.pop()
         # Do not guess at expansions that differ between Python and OpenSSH.
         if any(token in pattern for token in ("~", "%", "$")):
-            raise ValueError("Consolidate SSH includes with dynamic paths before restricting groups")
-        for filename in sorted(glob.glob(pattern)):
+            message = "Consolidate SSH includes with dynamic paths before restricting groups"
+            raise ValueError(message)
+        # Path.glob differs for absolute patterns, dotfiles, and recursive wildcards.
+        for filename in sorted(glob.glob(pattern)):  # noqa: PTH207
             path = Path(filename).resolve(strict=True)
             if path in visited:
                 continue
@@ -36,10 +38,12 @@ def check_includes(patterns: list[str]) -> None:
                     if not arguments[0]:
                         arguments = arguments[1:]
                 if keyword.lower() == "allowgroups":
-                    raise ValueError(f"Consolidate included AllowGroups policy at {path}:{number}")
+                    message = f"Consolidate included AllowGroups policy at {path}:{number}"
+                    raise ValueError(message)
                 if keyword.lower() == "include":
                     if not arguments:
-                        raise ValueError(f"Missing Include path at {path}:{number}")
+                        message = f"Missing Include path at {path}:{number}"
+                        raise ValueError(message)
                     pending.extend(str(Path("/etc/ssh") / argument) for argument in arguments)
 
 
